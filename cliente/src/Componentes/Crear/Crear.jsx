@@ -53,6 +53,9 @@ const ETIQUETA_PASO = PASOS_MENU.reduce((acc, p) => {
 const RANGOS_EDAD = ['13-17', '18-24', '25-30', '31+']
 const PROPORCIONES = ['1:1', '4:5', '3:4', '2:3', '5:4', '9:16']
 const MAX_IMAGENES = 5
+// Límites de archivo del DER: imágenes de más de 100 KB y video de 50 MB como máximo.
+const TAMANO_MIN_IMAGEN = 100 * 1024
+const TAMANO_MAX_VIDEO = 50 * 1024 * 1024
 const MAX_ETIQUETAS = 20
 
 function rangoDesdeEdad(edad) {
@@ -211,7 +214,7 @@ export const Crear = () => {
         multiple: false,
         maxFiles: 1,
         clientAllowedFormats: ['mp4'],
-        maxFileSize: 50 * 1024 * 1024,
+        maxFileSize: TAMANO_MAX_VIDEO,
         folder: 'bunyk/videos',
         language: 'es',
         text: { es: { or: 'o', back: 'Volver' } }
@@ -222,6 +225,13 @@ export const Crear = () => {
           return
         }
         if (result?.event === 'success') {
+          // maxFileSize solo frena archivos locales: un video subido por URL
+          // lo salta. Se vuelve a revisar con el tamaño real que reporta
+          // Cloudinary (RQNFN: video de 50 MB como máximo).
+          if (Number(result.info.bytes) > TAMANO_MAX_VIDEO) {
+            setAlerta({ mensaje: 'El video pesa más de 50 MB. Sube uno más ligero, porfa.' })
+            return
+          }
           setUrlVideo(result.info.secure_url)
         }
       }
@@ -248,7 +258,9 @@ export const Crear = () => {
         multiple: true,
         maxFiles: restantes,
         clientAllowedFormats: ['jpg', 'jpeg', 'png', 'webp'],
-        minImageFileSize: 100 * 1024,
+        // El widget no tiene opción de tamaño mínimo (revisión 2026-12:
+        // "verificar el tamaño mínimo"; la opción que había no existe y se
+        // ignoraba). El mínimo de 100 KB se revisa abajo con result.info.bytes.
         maxImageFileSize: 10 * 1024 * 1024,
         folder: 'bunyk/galeria',
         language: 'es'
@@ -259,6 +271,10 @@ export const Crear = () => {
           return
         }
         if (result?.event === 'success') {
+          if (Number(result.info.bytes) <= TAMANO_MIN_IMAGEN) {
+            setAlerta({ mensaje: `La imagen "${result.info.original_filename || 'imagen'}" pesa 100 KB o menos. Sube una con más calidad.` })
+            return
+          }
           const url = result.info.secure_url
           setImagenes((prev) => {
             if (prev.length >= MAX_IMAGENES || prev.some((i) => i.url === url)) return prev
@@ -318,7 +334,6 @@ export const Crear = () => {
 
   const validar = () => {
     if (!culturaId || !subculturaId) return 'Elige una cultura y un subestilo.'
-    if (!descripcion.trim()) return 'La descripción es obligatoria.'
     if (modo === 'video' && !urlVideo) return 'Sube un video para tu publicación.'
     if (modo === 'tutorial' && imagenes.length === 0) return 'Sube al menos una imagen para tu tutorial.'
     if (imagenes.length > MAX_IMAGENES) return 'Son muchos archivos... solo puedes subir 1 video y 5 imágenes.'
@@ -480,7 +495,7 @@ export const Crear = () => {
           {/* Descripción */}
           <div className="crear-campo">
             <label className="crear-label" htmlFor="crear-descripcion">
-              Descripción<span className="crear-req">*</span>
+              Descripción <span className="crear-opcional">(opcional)</span>
             </label>
             <textarea
               id="crear-descripcion"

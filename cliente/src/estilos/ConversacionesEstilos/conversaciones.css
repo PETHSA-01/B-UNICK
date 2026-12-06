@@ -355,7 +355,8 @@
 }
 
 .conv-card-flecha:hover {
-    color: var(--color-fondo3);
+    /* Antes el color era igual al fondo y la estrella desaparecía al pasar el mouse. */
+    color: var(--color-acento-fuerte);
     background: var(--color-fondo3);
 }
 

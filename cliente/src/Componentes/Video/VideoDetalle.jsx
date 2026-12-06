@@ -6,6 +6,7 @@ import { useAuthModal } from '../../context/AuthModalContext'
 import api from '../../api/axios'
 import { Notificaciones } from '../elementos_pequeños/Notificaciones'
 import { formatearNumero } from '../../utils/formateo'
+import { serieLineal, repartoVotos } from '../../utils/estadisticas'
 import '../../estilos/VideoEstilos/video.css'
 
 const TITULO_TOAST = 'Becky te ha mandado un mensaje'
@@ -667,6 +668,7 @@ export const VideoDetalle = () => {
 
   const enviarVoto = async (tipo) => {
     const contra = tipo === 'contra'
+    const quitar = tipo === 'quitar'
     setEnviandoVoto(true)
     try {
       const res = await api.post(`/videos/${id}/voto`, {
@@ -684,7 +686,9 @@ export const VideoDetalle = () => {
         }))
         setVotoPopover(false)
         setHoja(null)
-        avisar(contra ? 'Voto en contra registrado. Gracias por tu opinión.' : 'Voto a favor registrado.')
+        avisar(quitar
+          ? 'Quitaste tu voto de semejanza.'
+          : contra ? 'Voto en contra registrado. Gracias por tu opinión.' : 'Voto a favor registrado.')
       }
     } catch (err) {
       avisar(err.response?.data?.error || 'No se pudo registrar tu voto.', 'error')
@@ -693,8 +697,14 @@ export const VideoDetalle = () => {
     }
   }
 
+  // Revisión 2026-12 ("se debe poder marcar y desmarcar el botón"): un
+  // segundo clic sobre el voto que ya diste lo retira.
   const abrirVotoContra = () => {
     if (!requiereSesion()) return
+    if (video?.estadoPropio?.voto === 'contra' && !votoPopover) {
+      enviarVoto('quitar')
+      return
+    }
     setRazonesVoto([])
     setEstiloAlternativoId(null)
     setVotoPopover(true)
@@ -713,7 +723,7 @@ export const VideoDetalle = () => {
   const abrirVotoFavor = () => {
     if (!requiereSesion()) return
     setRazonesVoto([])
-    enviarVoto('favor')
+    enviarVoto(video?.estadoPropio?.voto === 'favor' ? 'quitar' : 'favor')
   }
 
   const cerrarVoto = () => {
@@ -748,6 +758,21 @@ export const VideoDetalle = () => {
     }
     return lista
   }, [culturas, video])
+
+  // El desplegable de "Selección de estilo alternativo" necesita el catálogo
+  // de culturas. Antes solo se cargaba al abrir la configuración del dueño,
+  // así que a quien votaba le salía la lista vacía (revisión 2026-12: "no
+  // aparece el listado de estilos").
+  useEffect(() => {
+    if (!(votoPopover || hoja === 'voto') || culturas.length > 0) return
+    let vigente = true
+    api.get('/culturas')
+      .then((res) => {
+        if (vigente && res.status === 200 && res.data?.success) setCulturas(res.data.culturas || [])
+      })
+      .catch(() => {})
+    return () => { vigente = false }
+  }, [votoPopover, hoja, culturas.length])
 
   // Razones seleccionadas dejan pendiente el desplegable de estilo alternativo.
   const faltaEstiloAlternativo = razonAlternativaSeleccionada && !estiloAlternativoId
@@ -839,18 +864,24 @@ export const VideoDetalle = () => {
 
   const guardarEdicion = async () => {
     if (!video) return
+    // La descripción puede quedar vacía (revisión 2026-12: "permitir
+    // comentarios vacíos"); en ese caso el detalle muestra "Nada aquí".
     const descLimpia = editDescripcion.trim()
-    if (!descLimpia) {
-      avisar('No puedes dejar tu video sin descripción.', 'error')
-      return
-    }
     setGuardandoEdicion(true)
     try {
       const cuerpo = {}
-      if (descLimpia !== video.descripcion) cuerpo.descripcion = descLimpia
+      if (descLimpia !== (video.descripcion || '')) cuerpo.descripcion = descLimpia
       if (editCategoria !== video.categoria) cuerpo.categoria_contenido = editCategoria
       const culturaNueva = Number(editCultura)
-      if (editCultura && culturaNueva !== Number(video.cultura.id)) cuerpo.cultura_id = culturaNueva
+      if (editCultura && culturaNueva !== Number(video.cultura.id)) {
+        // Al cambiar de cultura el subestilo se vacía: sin uno nuevo el
+        // servidor rechaza el cambio, así que se avisa antes de enviar.
+        if (!editSubcultura) {
+          avisar('Elige un subestilo de la nueva cultura.', 'error')
+          return
+        }
+        cuerpo.cultura_id = culturaNueva
+      }
       if (editSubcultura && Number(editSubcultura) !== Number(video.subcultura.id)) {
         cuerpo.subcultura_id = Number(editSubcultura)
       }
@@ -866,7 +897,9 @@ export const VideoDetalle = () => {
       }
       const res = await api.put(`/videos/${id}`, cuerpo)
       if (res.data?.success) {
-        avisar('Video actualizado.')
+        avisar(res.data.votosReiniciados
+          ? 'Video actualizado. Como cambió el estilo o la categoría, los votos de semejanza volvieron a cero.'
+          : 'Video actualizado.')
         setPestana('comentarios')
         setHoja(null)
         cargarVideo()
@@ -1047,7 +1080,11 @@ export const VideoDetalle = () => {
     </article>
   )
 
-  const esTutorial = video?.categoria === 'Tutorial'
+  // Crear trata como tutorial todo lo que no es "Video Maquillajes"
+  // (Tutorial, Delineados, Sombras, Lip Combo y Base admiten pasos). Antes
+  // solo 'Tutorial' mostraba el botón de pasos y el aviso de "sin pasos"
+  // (revisión 2026-12: "no aparece el botón").
+  const esTutorial = Boolean(video) && video.categoria !== 'Video Maquillajes'
   const etiquetas = video?.etiquetas || []
 
   // ── Contenido de pestaña compartida (escritorio y hojas de móvil) ──
@@ -1089,9 +1126,13 @@ export const VideoDetalle = () => {
   const Pdescripcion = ({ modoHoja = false } = {}) => (
     <div className="video-pasos-panel">
       <h2 className="video-titulo-seccion">Descripción general</h2>
-      <p className={`video-descripcion-texto${descripcionExpandida ? ' video-descripcion-texto--abierta' : ''}`}>
-        {video.descripcion}
-      </p>
+      {video.descripcion && video.descripcion.trim() ? (
+        <p className={`video-descripcion-texto${descripcionExpandida ? ' video-descripcion-texto--abierta' : ''}`}>
+          {video.descripcion}
+        </p>
+      ) : (
+        <p className="video-pasos-vacio">Nada aquí</p>
+      )}
       {video.descripcion && video.descripcion.length > 180 && (
         <button
           type="button"
@@ -1302,6 +1343,13 @@ export const VideoDetalle = () => {
       r.votosContra
     )
 
+    const reparto = repartoVotos(r.votosFavor, r.votosContra)
+    const dias = r.diasEnElSistema ?? 0
+    const graficasTiempo = [
+      { clave: 'vistas', titulo: 'Vistas en el tiempo', formula: 'V(t) = r · t', tasaNombre: 'r', unidadTasa: 'vistas/día', serie: serieLineal(r.vistas, dias) },
+      { clave: 'likes', titulo: 'Likes en el tiempo', formula: 'L(t) = k · t', tasaNombre: 'k', unidadTasa: 'likes/día', serie: serieLineal(r.likes, dias) }
+    ]
+
     const diario = estadisticas.diario || []
     const series = filas
       .concat([{ clave: 'votos', etiqueta: 'Votos', valor: 0, color: 'video-estadisticas-seg--votos' }])
@@ -1348,10 +1396,33 @@ export const VideoDetalle = () => {
           </div>
         </div>
 
-        <div className="video-estadisticas-semejanza">
-          <span>Semejanza</span>
-          <strong>{r.semejanza === null ? '—' : `${r.semejanza}%`}</strong>
-          {r.semejanza === null && <small>visible al superar 1000 votos</small>}
+        {/* Gráfica de porcentaje de semejanza (revisión 2026-12: "que se vea
+            el progreso en la barra"): barra partida a favor / en contra con la
+            marca del 40% mínimo. */}
+        <div className="video-estadisticas-semejanza video-estadisticas-semejanza--barra">
+          <div className="video-estadisticas-semejanza-cabecera">
+            <span>Semejanza</span>
+            <strong>{r.semejanza === null ? '—' : `${r.semejanza}%`}</strong>
+          </div>
+          {reparto ? (
+            <div
+              className="video-estadisticas-progreso"
+              role="img"
+              aria-label={`${reparto.porcentajeFavor}% de los votos a favor: ${formatearNumero(reparto.favor)} a favor y ${formatearNumero(reparto.contra)} en contra`}
+            >
+              <span className="video-estadisticas-progreso-favor" style={{ width: `${reparto.porcentajeFavor}%` }} />
+              <span className="video-estadisticas-progreso-contra" style={{ width: `${100 - reparto.porcentajeFavor}%` }} />
+              <span className="video-estadisticas-progreso-minimo" style={{ left: '40%' }} title="Mínimo de 40%" />
+            </div>
+          ) : (
+            <div className="video-estadisticas-progreso video-estadisticas-progreso--vacia" aria-hidden="true" />
+          )}
+          <small>
+            {reparto
+              ? `${reparto.porcentajeFavor}% a favor · ${formatearNumero(reparto.favor)} a favor / ${formatearNumero(reparto.contra)} en contra`
+              : 'Todavía no hay votos'}
+            {r.semejanza === null ? ' · el porcentaje público aparece al superar 1000 votos' : ''}
+          </small>
         </div>
 
         <div className="video-estadisticas-semejanza">
@@ -1362,6 +1433,48 @@ export const VideoDetalle = () => {
               : `${r.diasEnElSistema} día${r.diasEnElSistema === 1 ? '' : 's'}`}
           </strong>
         </div>
+
+        {/* Gráficas de vistas y likes con las fórmulas del DER (revisión
+            2026-12: "se necesita la fórmula" y "que el dato se use en la
+            fórmula"): la tasa sale de los totales entre los días en el
+            sistema y el eje sigue la tabla de rangos del DER. Ver
+            utils/estadisticas.js. */}
+        {graficasTiempo.map((g) => {
+          const maxValor = Math.max(1, ...g.serie.puntos.map((p) => p.valor))
+          const cadaCuanto = Math.ceil(g.serie.puntos.length / 7)
+          return (
+            <div className="video-estadisticas-tiempo" key={g.clave}>
+              <div className="video-estadisticas-tendencia-titulo">
+                {g.titulo} <span className="video-estadisticas-formula">{g.formula}</span>
+              </div>
+              <p className="video-estadisticas-formula-dato">
+                {g.tasaNombre} = {formatearNumero(r[g.clave])} / {Math.max(1, dias)} día{Math.max(1, dias) === 1 ? '' : 's'} = {g.serie.tasa.toFixed(2)} {g.unidadTasa}
+              </p>
+              <div
+                className="video-estadisticas-tendencia video-estadisticas-tendencia--tiempo"
+                role="img"
+                aria-label={`${g.titulo}: ${g.serie.puntos.map((p) => `${p.etiqueta}, ${p.valor}${p.proyectado ? ' (proyección)' : ''}`).join('; ')}`}
+              >
+                {g.serie.puntos.map((p, i) => (
+                  <div className="video-estadisticas-dia" key={p.t} title={`${p.etiqueta}: ${formatearNumero(p.valor)}${p.proyectado ? ' (proyección)' : ''}`}>
+                    <div
+                      className={`video-estadisticas-columna${p.proyectado ? ' video-estadisticas-columna--proyeccion' : ''}`}
+                      style={{ height: p.valor === 0 ? 3 : Math.max(6, Math.round((p.valor / maxValor) * 100)) }}
+                    >
+                      <span className={`video-estadisticas-seg video-estadisticas-seg--${g.clave}`} style={{ flexGrow: 1 }} />
+                    </div>
+                    <span className="video-estadisticas-dia-etiqueta">
+                      {(i + 1) % cadaCuanto === 0 || i === g.serie.puntos.length - 1 ? p.etiquetaCorta : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {g.serie.puntos.some((p) => p.proyectado) && (
+                <small className="video-estadisticas-nota">Las barras claras son proyección del ritmo actual.</small>
+              )}
+            </div>
+          )
+        })}
 
         <div className="video-estadisticas-razones">
           <div className="video-estadisticas-tendencia-titulo">Elementos en contra (por motivo)</div>
@@ -1805,9 +1918,11 @@ export const VideoDetalle = () => {
                   type="button"
                   className={`video-voto-boton video-voto-boton--favor${video.estadoPropio.voto === 'favor' ? ' video-voto-boton--votado' : ''}`}
                   onClick={abrirVotoFavor}
-                  aria-label="Votar a favor"
+                  aria-label={video.estadoPropio.voto === 'favor' ? 'Quitar voto a favor' : 'Votar a favor'}
                   aria-pressed={video.estadoPropio.voto === 'favor'}
-                  data-tip="A favor: el contenido cumple con el estilo"
+                  data-tip={video.estadoPropio.voto === 'favor'
+                    ? 'Votaste a favor. Haz clic otra vez para quitar tu voto'
+                    : 'A favor: el contenido cumple con el estilo'}
                 >
                   <IconoCheck />
                 </button>
@@ -1815,9 +1930,11 @@ export const VideoDetalle = () => {
                   type="button"
                   className={`video-voto-boton video-voto-boton--contra${video.estadoPropio.voto === 'contra' ? ' video-voto-boton--votado' : ''}`}
                   onClick={abrirVotoContra}
-                  aria-label="Votar en contra"
+                  aria-label={video.estadoPropio.voto === 'contra' ? 'Quitar voto en contra' : 'Votar en contra'}
                   aria-pressed={votoPopover || video.estadoPropio.voto === 'contra'}
-                  data-tip="En contra: el contenido no cumple con el estilo"
+                  data-tip={video.estadoPropio.voto === 'contra'
+                    ? 'Votaste en contra. Haz clic otra vez para quitar tu voto'
+                    : 'En contra: el contenido no cumple con el estilo'}
                 >
                   <IconoCerrar />
                 </button>
@@ -1833,8 +1950,7 @@ export const VideoDetalle = () => {
                       <div key={razon.id} className="video-razon-item">
                         <label className="video-razon">
                           <input
-                            type="radio"
-                            name="razon"
+                            type="checkbox"
                             checked={razonesVoto.includes(razon.id)}
                             onChange={() => toggleRazon(razon.id)}
                           />
@@ -1871,7 +1987,10 @@ export const VideoDetalle = () => {
             </div>
           </div>
 
-          {video.descripcion && (
+          {!(video.descripcion && video.descripcion.trim()) && (
+            <p className="video-descripcion-vista video-descripcion-vista--vacia">Nada aquí</p>
+          )}
+          {video.descripcion && video.descripcion.trim() && (
             <p className={`video-descripcion-vista${descripcionExpandida ? ' video-descripcion-vista--abierta' : ''}`}>
               {video.descripcion}
               {video.descripcion.length > 180 && (
@@ -1916,12 +2035,18 @@ export const VideoDetalle = () => {
               <IconoEstrella />
               <span>{formatearNumero(video.likes)}</span>
             </button>
-            {video.semejanza !== null && (
-              <span className="video-stat" aria-label={`Semejanza ${video.semejanza}%`} title={`Semejanza ${video.semejanza}%`}>
-                <IconoCheck />
-                <span>{video.semejanza}%</span>
-              </span>
-            )}
+            {/* Revisión 2026-12: hover con los votos a favor y en contra.
+                Se muestra siempre; con 1000 votos o menos el porcentaje
+                sigue oculto ("—") pero el desglose ya se ve. */}
+            <span
+              className="video-stat video-stat--votos"
+              tabIndex={0}
+              aria-label={`Semejanza ${video.semejanza === null ? 'aún no visible' : `${video.semejanza}%`}: ${formatearNumero(video.votos?.favor || 0)} votos a favor y ${formatearNumero(video.votos?.contra || 0)} en contra`}
+              data-tip={`${formatearNumero(video.votos?.favor || 0)} a favor · ${formatearNumero(video.votos?.contra || 0)} en contra${video.semejanza === null ? ' · el % se muestra al superar 1000 votos' : ''}`}
+            >
+              <IconoCheck />
+              <span>{video.semejanza === null ? '—' : `${video.semejanza}%`}</span>
+            </span>
             <button
               type="button"
               className={`video-stat${video.estadoPropio.guardado ? ' video-stat--activa' : ''}`}
@@ -2014,7 +2139,7 @@ export const VideoDetalle = () => {
         : 0
 
     const tieneDescripcion = Boolean(video.descripcion && video.descripcion.trim())
-    const tienePasos = Array.isArray(video.pasos) && video.pasos.length > 0
+    const tienePasos = Array.isArray(video.pasosMaquillaje) && video.pasosMaquillaje.length > 0
     const tieneGaleria = galeriaCount > 0
     const tieneDescripcionTab = tieneDescripcion || tienePasos || esTutorial
     const pestanaDetallesInicial = tieneGaleria ? 'galeria' : 'descripcion'
@@ -2215,7 +2340,9 @@ export const VideoDetalle = () => {
                   <>
                     {esTutorial ? Pdescripcion({ modoHoja: true }) : (
                       <div className="video-descripcion-hoja">
-                        {video.descripcion && <p>{video.descripcion}</p>}
+                        {video.descripcion && video.descripcion.trim()
+                          ? <p>{video.descripcion}</p>
+                          : <p className="video-pasos-vacio">Nada aquí</p>}
                         {Array.isArray(video.pasos) && video.pasos.length > 0 && (
                           <div className="video-pasos-lista">
                             {video.pasos.map((paso, idx) => (
@@ -2281,11 +2408,21 @@ export const VideoDetalle = () => {
               <p className="video-voto-hoja-texto">Valora si el video cumple con el estilo o cultura que propone.</p>
               {!razonesVotoVisibles ? (
                 <div className="video-voto-hoja-opciones">
-                  <button type="button" className="video-voto-grande video-voto-grande--favor" onClick={abrirVotoFavor}>
-                    <IconoCheck /> A favor
+                  <button
+                    type="button"
+                    className={`video-voto-grande video-voto-grande--favor${video.estadoPropio.voto === 'favor' ? ' video-voto-grande--votado' : ''}`}
+                    onClick={abrirVotoFavor}
+                    aria-pressed={video.estadoPropio.voto === 'favor'}
+                  >
+                    <IconoCheck /> {video.estadoPropio.voto === 'favor' ? 'A favor (quitar)' : 'A favor'}
                   </button>
-                  <button type="button" className="video-voto-grande video-voto-grande--contra" onClick={() => setRazonesVotoVisibles(true)}>
-                    <IconoCerrar /> En contra
+                  <button
+                    type="button"
+                    className={`video-voto-grande video-voto-grande--contra${video.estadoPropio.voto === 'contra' ? ' video-voto-grande--votado' : ''}`}
+                    onClick={() => (video.estadoPropio.voto === 'contra' ? enviarVoto('quitar') : setRazonesVotoVisibles(true))}
+                    aria-pressed={video.estadoPropio.voto === 'contra'}
+                  >
+                    <IconoCerrar /> {video.estadoPropio.voto === 'contra' ? 'En contra (quitar)' : 'En contra'}
                   </button>
                 </div>
               ) : (

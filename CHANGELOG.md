@@ -6,6 +6,49 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Corregido — Revisión de requerimientos (comentarios del 23 nov al 4 dic de 2026)
+
+- **Feed de Maquillajes**: el selector "Ordenar por" no tenía efecto con
+  sesión iniciada porque el boost de preferencias reemplazaba el `ORDER BY`.
+  Ahora, con el orden por defecto, las preferencias van primero; con otro
+  orden, ese orden manda y las preferencias solo desempatan (también en el
+  fallback por apartados).
+- **Preferencias del feed**: si la usuaria tiene menos de 3 culturas o
+  subestilos con likes, los huecos se completan con lo que eligió en el
+  formulario de preferencias (`usuario_preferencias`), así el feed cambia
+  desde el primer inicio de sesión.
+- **Editar video**: cambiar de cultura también reinicia los votos de
+  semejanza y exige un subestilo de la nueva cultura (antes quedaba un
+  subestilo de otra cultura y los votos no cambiaban). La respuesta trae
+  `votosReiniciados` y el aviso lo explica.
+- **Voto de semejanza**: un segundo clic sobre el voto propio lo quita
+  (`voto: 'quitar'` en `POST /videos/:id/voto`); el voto marcado se ve con
+  anillo y, en contra, relleno. Las razones del popover de escritorio pasan de
+  radio a casilla (se pueden elegir varias y desmarcar).
+- **Selección de estilo alternativo**: el desplegable salía vacío para quien
+  votaba porque el catálogo de culturas solo se cargaba al editar; ahora se
+  carga al abrir el voto.
+- **Pasos del tutorial**: el botón de pasos y el aviso "El creador no ha
+  adjuntado pasos escritos" solo aparecían en la categoría `Tutorial`; ahora
+  en todas las categorías de tutorial (Tutorial, Delineados, Sombras, Lip Combo
+  y Base). En móvil se leía `video.pasos` en lugar de `video.pasosMaquillaje`.
+- **Descripción opcional**: se puede publicar o dejar un video sin
+  descripción; el detalle muestra "Nada aquí".
+- **Estadísticas**: hover con votos a favor / en contra sobre el % de
+  semejanza; barra de semejanza partida con la marca del 40%; gráficas de
+  vistas y likes con las fórmulas del DER `V(t) = r·t` y `L(t) = k·t`, usando
+  los días en el sistema y la tabla de rangos de tiempo (7 días / 28 días /
+  12 meses / 5 años / X años). Ver `cliente/src/utils/estadisticas.js`.
+- **Crear**: el mínimo de 100 KB por imagen no se aplicaba (`minImageFileSize`
+  no es una opción del Upload Widget); ahora se revisa con `result.info.bytes`,
+  igual que el máximo de 50 MB del video subido por URL.
+- **Conversaciones**: se agregan los apartados del DER (Maquillajes,
+  Delineados, Sombras, Lip Combos, Subculturas/Estilos) a los temas/filtros;
+  los likes usan la estrella en la tarjeta y en el detalle; la estrella ya no
+  desaparece al pasar el mouse.
+- **Barra de navegación**: en escritorio con poca altura la barra se desplaza
+  por dentro y en teléfonos de 400 px o menos los botones se encogen para caber.
+
 Rediseño del feed de Conversaciones al estilo foro/Reddit (spec de la usuaria,
 sin imágenes de referencia): encabezado de foro en 3 franjas, pestañas de
 ordenamiento y tarjetas con columna de votos, borde de cultura, metadatos con

@@ -26,10 +26,12 @@ function iniciales(nombre) {
     .join('')
 }
 
-function IconoCorazon({ filled = false }) {
+// Likes con estrella, igual que el feed y el detalle de video (revisión
+// 2026-12: "cambiar svg").
+function IconoEstrella({ filled = false }) {
   return (
     <svg viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
   )
 }
@@ -389,7 +391,7 @@ export function ConversacionDetalle() {
             onClick={toggleLike}
             aria-pressed={conversacion.estadoPropio.like}
           >
-            <IconoCorazon filled={conversacion.estadoPropio.like} />
+            <IconoEstrella filled={conversacion.estadoPropio.like} />
             <span>{formatearNumero(conversacion.likes)}</span>
           </button>
           <button
@@ -446,7 +448,7 @@ export function ConversacionDetalle() {
                       onClick={() => toggleLikeComentario(c)}
                       aria-pressed={c.likeDado}
                     >
-                      <IconoCorazon filled={c.likeDado} /> {formatearNumero(c.cantidadLikes)}
+                      <IconoEstrella filled={c.likeDado} /> {formatearNumero(c.cantidadLikes)}
                     </button>
                     <button
                       type="button"
@@ -496,7 +498,7 @@ export function ConversacionDetalle() {
                                 onClick={() => toggleLikeComentario(r)}
                                 aria-pressed={r.likeDado}
                               >
-                                <IconoCorazon filled={r.likeDado} /> {formatearNumero(r.cantidadLikes)}
+                                <IconoEstrella filled={r.likeDado} /> {formatearNumero(r.cantidadLikes)}
                               </button>
                             </div>
                           </div>
