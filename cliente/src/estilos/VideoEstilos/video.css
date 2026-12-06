@@ -423,9 +423,30 @@
     background: rgba(179, 66, 95, 0.08);
 }
 
+/* Voto propio marcado (revisión 2026-12): antes solo se encogía y perdía
+   opacidad, y parecía desactivado. Ahora lleva un anillo y, en contra, se
+   rellena; un segundo clic lo desmarca. */
 .video-voto-boton--votado {
-    transform: scale(0.94);
-    opacity: 0.8;
+    box-shadow: 0 0 0 3px var(--color-fondo), 0 0 0 5px currentColor;
+}
+
+.video-voto-boton--favor.video-voto-boton--votado {
+    box-shadow: 0 0 0 3px var(--color-fondo), 0 0 0 5px var(--color-acento-fuerte);
+}
+
+.video-voto-boton--contra.video-voto-boton--votado {
+    background: #b3425f;
+    color: #fff;
+}
+
+.video-voto-grande--votado {
+    box-shadow: 0 0 0 3px var(--color-fondo), 0 0 0 5px var(--color-acento-fuerte);
+}
+
+.video-voto-grande--contra.video-voto-grande--votado {
+    background: #b3425f;
+    color: #fff;
+    box-shadow: 0 0 0 3px var(--color-fondo), 0 0 0 5px #b3425f;
 }
 
 /* Popover de "voto en contra" */
@@ -2292,4 +2313,145 @@
     color: var(--color-texto-suave);
     font-weight: 500;
     cursor: pointer;
+}
+
+/* Descripción vacía (revisión 2026-12): "Nada aquí" en tono secundario. */
+.video-descripcion-vista--vacia {
+    color: var(--color-texto-suave);
+    font-style: italic;
+}
+
+/* Globo con votos a favor / en contra sobre el % de semejanza (revisión
+   2026-12: "crear un hover que muestre la cantidad de votos"). En táctil se
+   abre con el foco (tap). */
+.video-stat--votos {
+    position: relative;
+    cursor: help;
+}
+
+.video-stat--votos::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    z-index: 30;
+    width: max-content;
+    max-width: 240px;
+    background: var(--color-fondo);
+    color: var(--color-p);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    border: 1px solid var(--color-fondo3);
+    border-radius: 8px;
+    padding: 6px 10px;
+    box-shadow: 0 8px 20px var(--color-sombra);
+    opacity: 0;
+    transform: translate(-50%, 4px);
+    pointer-events: none;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.video-stat--votos:hover::after,
+.video-stat--votos:focus-visible::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+.video-stat--votos:focus-visible {
+    outline: 3px solid var(--color-acento-fuerte);
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .video-stat--votos::after {
+        transition: none;
+    }
+}
+
+/* ── Revisión 2026-12: gráficas con fórmula y barra de semejanza ── */
+.video-estadisticas-semejanza--barra {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.video-estadisticas-semejanza-cabecera {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.video-estadisticas-progreso {
+    position: relative;
+    display: flex;
+    height: 12px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--color-fondo2);
+}
+
+.video-estadisticas-progreso-favor {
+    background: var(--color-acento-fuerte);
+    transition: width 0.4s ease;
+}
+
+.video-estadisticas-progreso-contra {
+    background: #b3425f;
+    opacity: 0.55;
+    transition: width 0.4s ease;
+}
+
+.video-estadisticas-progreso-minimo {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 2px;
+    background: var(--color-h1);
+}
+
+.video-estadisticas-progreso--vacia {
+    border: 1px dashed var(--color-fondo3);
+}
+
+.video-estadisticas-tiempo {
+    padding: 12px 0 4px;
+}
+
+.video-estadisticas-formula {
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    color: var(--color-texto-suave);
+    margin-left: 6px;
+}
+
+.video-estadisticas-formula-dato {
+    margin: 2px 0 8px;
+    font-size: 12px;
+    color: var(--color-texto-suave);
+    font-variant-numeric: tabular-nums;
+}
+
+.video-estadisticas-tendencia--tiempo {
+    height: 110px;
+    gap: 2px;
+}
+
+.video-estadisticas-columna--proyeccion {
+    opacity: 0.35;
+}
+
+.video-estadisticas-nota {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--color-texto-suave);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .video-estadisticas-progreso-favor,
+    .video-estadisticas-progreso-contra {
+        transition: none;
+    }
 }

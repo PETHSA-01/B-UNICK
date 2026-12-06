@@ -21,7 +21,11 @@ const MAX_CARACTERES_PREVIEW = 200
 
 // Temas de las pestañas (RQFN126). El backend las sirve desde su whitelist;
 // este fallback se usa si el catálogo no carga.
-const TEMAS_FALLBACK = ['Todos', 'Tips', 'Dudas', 'Tutorial', 'Opiniones', 'Eventos', 'Show', 'Look', 'General']
+const TEMAS_FALLBACK = [
+  'Todos',
+  'Maquillajes', 'Delineados', 'Sombras', 'Lip Combos', 'Subculturas/Estilos',
+  'Tips', 'Dudas', 'Tutorial', 'Opiniones', 'Eventos', 'Show', 'Look', 'General'
+]
 
 // Pestañas de ordenamiento tipo foro (rediseño 2026-10-01). "Siguiendo"
 // requiere sesión; el resto funciona sin login.
@@ -108,12 +112,14 @@ function IconoCalendario() {
   )
 }
 
-// Flecha "arriba" de la columna de votos: contorno por defecto y rellena
-// cuando el usuario ya dio like (el relleno lo decide el CSS con la clase).
-function IconoFlechaArriba() {
+// Estrella de like de la columna de votos (revisión 2026-12: "cambiar el svg
+// a el de la estrella", el mismo icono que usan el feed y el detalle de
+// video). Contorno por defecto y rellena cuando ya hay like: el relleno lo
+// decide el CSS con la clase.
+function IconoEstrella() {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 4l8 8h-5v8h-6v-8H4z" />
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
   )
 }
@@ -154,7 +160,7 @@ export function ConversacionCard({ conversacion, onLike }) {
           aria-pressed={likeDado}
           aria-label={likeDado ? `Quitar like a ${conversacion.titulo}` : `Dar like a ${conversacion.titulo}`}
         >
-          <IconoFlechaArriba />
+          <IconoEstrella />
         </button>
         <span className="conv-card-likes">{formatearNumero(conversacion.likes)}</span>
       </div>

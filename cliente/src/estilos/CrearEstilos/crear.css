@@ -650,3 +650,10 @@
         transition: none;
     }
 }
+
+/* Marca de campo opcional (la descripción dejó de ser obligatoria). */
+.crear-opcional {
+    color: var(--color-texto-suave);
+    font-size: 0.85em;
+    font-weight: 400;
+}

@@ -14,7 +14,13 @@ const router = express.Router();
 // (tabs) y de validación de longitud al crear; el campo `tema` guarda el
 // string (varchar 40) que el usuario eligió, incluida la opción libre
 // "Otros" (decisión del equipo: whitelist + búsqueda libre + "Otros").
-const TEMAS = ['Tips', 'Dudas', 'Tutorial', 'Opiniones', 'Eventos', 'Show', 'Look', 'General'];
+// Los cinco primeros son los apartados que pide el DER para Conversaciones
+// (revisión 2026-12: "faltan filtrados"); el resto son los temas que ya
+// existían y se conservan para no romper conversaciones guardadas.
+const TEMAS = [
+    'Maquillajes', 'Delineados', 'Sombras', 'Lip Combos', 'Subculturas/Estilos',
+    'Tips', 'Dudas', 'Tutorial', 'Opiniones', 'Eventos', 'Show', 'Look', 'General'
+];
 
 const ORDENES = ['fecha', 'likes', 'sin_responder', 'siguiendo'];
 const ORDEN_VALIDA = new Set(ORDENES);

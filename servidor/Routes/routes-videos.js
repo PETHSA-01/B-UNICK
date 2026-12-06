@@ -97,10 +97,33 @@ async function obtenerPreferencias(pool, userId) {
          LIMIT 3`,
         [userId]
     );
-    return {
+    const preferencias = {
         culturas: culturas.map((r) => Number(r.id)),
         subculturas: subculturas.map((r) => Number(r.id))
     };
+
+    // Revisión 2026-12: con pocos o ningún like el feed no cambiaba, aunque la
+    // usuaria ya hubiera elegido sus culturas en el formulario de preferencias
+    // (RQFN11-13). Los huecos hasta 3 se completan con esas elecciones; los
+    // likes siguen mandando porque van primero.
+    if (preferencias.culturas.length < 3 || preferencias.subculturas.length < 3) {
+        const [declaradas] = await pool.execute(
+            `SELECT cultura_id, subcultura_id FROM usuario_preferencias
+             WHERE usuario_id = ? ORDER BY id ASC`,
+            [userId]
+        );
+        for (const fila of declaradas) {
+            const c = Number(fila.cultura_id);
+            const s = Number(fila.subcultura_id);
+            if (c && preferencias.culturas.length < 3 && !preferencias.culturas.includes(c)) {
+                preferencias.culturas.push(c);
+            }
+            if (s && preferencias.subculturas.length < 3 && !preferencias.subculturas.includes(s)) {
+                preferencias.subculturas.push(s);
+            }
+        }
+    }
+    return preferencias;
 }
 
 // Aviso de baja de semejanza (RQFN71 y RQFN72): notifica al dueño cuando su
@@ -316,23 +339,32 @@ router.get('/videos', async (req, res) => {
 
     // Ordenamiento (RQFN92/93/95/97/99 y RQFN83/84).
     const orden = ORDEN_VALIDA.has(req.query.orden) ? req.query.orden : 'semejanza';
+    // Cada orden tiene dos formas: sobre las tablas (v/c/s/co) y sobre la
+    // subconsulta "t" del fallback por apartados, donde las columnas ya vienen
+    // con su alias de COLUMNAS_VIDEO.
     let ordenBase;
+    let ordenBaseT;
     switch (orden) {
         case 'relevantes':
-            ordenBase = 'COALESCE(co.cantidad, 0) DESC, v.cantidad_likes DESC, v.fecha_publicacion DESC';
+            ordenBase = 'COALESCE(co.cantidad, 0) + v.cantidad_likes DESC, v.cantidad_likes DESC, v.fecha_publicacion DESC';
+            ordenBaseT = 't.comentarios + t.cantidad_likes DESC, t.cantidad_likes DESC, t.fecha_publicacion DESC';
             break;
         case 'fecha':
-            ordenBase = 'v.fecha_publicacion DESC';
+            ordenBase = 'v.fecha_publicacion DESC, v.id DESC';
+            ordenBaseT = 't.fecha_publicacion DESC, t.id DESC';
             break;
         case 'cultura':
             ordenBase = 'c.nombre ASC, v.fecha_publicacion DESC';
+            ordenBaseT = 't.cultura_nombre ASC, t.fecha_publicacion DESC';
             break;
         case 'subestilo':
             ordenBase = 's.nombre ASC, v.fecha_publicacion DESC';
+            ordenBaseT = 't.subcultura_nombre ASC, t.fecha_publicacion DESC';
             break;
         case 'semejanza':
         default:
             ordenBase = 'semejanza_calc IS NULL ASC, semejanza_calc DESC, v.cantidad_likes DESC, v.fecha_publicacion DESC';
+            ordenBaseT = 't.semejanza_calc IS NULL ASC, t.semejanza_calc DESC, t.cantidad_likes DESC, t.fecha_publicacion DESC';
             break;
     }
 
@@ -351,13 +383,22 @@ router.get('/videos', async (req, res) => {
             boostParams.push(preferencias.subculturas.join(','));
         }
         if (partesBoost.length > 0) {
-            partesBoost.push('semejanza_calc IS NULL ASC, semejanza_calc DESC, v.cantidad_likes DESC');
             boostSQL = partesBoost.join(', ');
         }
     }
-    // En el path normal los parámetros del boost van después de los del WHERE.
+    // Revisión 2026-12 ("no cambia el ordenamiento"): antes, con boost, el
+    // ORDER BY era solo el boost + semejanza y el orden elegido se ignoraba.
+    // Ahora, con el orden por defecto (semejanza), las preferencias van primero
+    // y el orden después; si la usuaria elige otro orden, ese orden manda y
+    // las preferencias solo desempatan. Los parámetros del boost no cambian de
+    // lugar: el ORDER BY va siempre después del WHERE.
+    const preferenciasPrimero = orden === 'semejanza';
+    const componerOrden = (base, boost) => {
+        if (!boost) return base;
+        return preferenciasPrimero ? `${boost}, ${base}` : `${base}, ${boost}`;
+    };
     params.push(...boostParams);
-    const ordenFULL = boostSQL ? `ORDER BY ${boostSQL}` : `ORDER BY ${ordenBase}`;
+    const ordenFULL = `ORDER BY ${componerOrden(ordenBase, boostSQL)}`;
 
     try {
         // Conteo total de la envolvente estricta (misma envolvente, sin orden/paginación).
@@ -430,9 +471,10 @@ router.get('/videos', async (req, res) => {
                     WHEN t.m3 THEN 4
                     WHEN t.m4 THEN 5
                     ELSE -1 END AS apartado`;
-                const dentroDeApartado = boostSQL
-                    ? boostSQL.replace(/v\./g, 't.')
-                    : 'semejanza_calc IS NULL ASC, semejanza_calc DESC, t.cantidad_likes DESC, t.fecha_publicacion DESC';
+                const dentroDeApartado = componerOrden(
+                    ordenBaseT,
+                    boostSQL ? boostSQL.replace(/v\./g, 't.') : ''
+                );
                 selectSQL = `SELECT t.*, ${darApartado}
                     FROM (${subSQL}) t
                     WHERE t.m0 OR t.m1 OR t.m2 OR t.m3 OR t.m4
@@ -756,8 +798,10 @@ router.post('/videos/:id/voto', verificarAcceso, async (req, res) => {
         if (!/^\d+$/.test(id)) {
             return res.status(400).json({ error: 'Identificador de video inválido.' });
         }
-        if (voto !== 'favor' && voto !== 'contra') {
-            return res.status(400).json({ error: 'El voto debe ser favor o contra.' });
+        // 'quitar' retira el voto propio (revisión 2026-12: "se debe poder
+        // marcar y desmarcar el botón"); el porcentaje se recalcula igual.
+        if (voto !== 'favor' && voto !== 'contra' && voto !== 'quitar') {
+            return res.status(400).json({ error: 'El voto debe ser favor, contra o quitar.' });
         }
         if (voto === 'contra' && (!Array.isArray(razones) || razones.length === 0)) {
             return res.status(400).json({
@@ -821,10 +865,13 @@ router.post('/videos/:id/voto', verificarAcceso, async (req, res) => {
             await pool.execute('DELETE FROM votos_video WHERE id = ?', [previo[0].id]);
         }
 
-        const [ins] = await pool.execute(
-            'INSERT INTO votos_video (video_id, usuario_id, tipo_voto) VALUES (?, ?, ?)',
-            [id, userId, voto]
-        );
+        let ins = null;
+        if (voto !== 'quitar') {
+            [ins] = await pool.execute(
+                'INSERT INTO votos_video (video_id, usuario_id, tipo_voto) VALUES (?, ?, ?)',
+                [id, userId, voto]
+            );
+        }
         for (const razonId of voto === 'contra' ? razones : []) {
             const num = Number(razonId);
             if (!razonValida.has(num)) continue;
@@ -862,7 +909,7 @@ router.post('/videos/:id/voto', verificarAcceso, async (req, res) => {
 
         res.json({
             success: true,
-            voto,
+            voto: voto === 'quitar' ? null : voto,
             votos: { favor, contra },
             porcentajeSemejanza: porcentaje,
             ...(avisoEnviado ? { avisoSemejanza: true } : {})
@@ -1397,10 +1444,9 @@ router.post('/videos', verificarAcceso, async (req, res) => {
         }
 
         // 2) Descripción (obligatoria)
+        // Opcional desde la revisión 2026-12: sin descripción, el detalle
+        // muestra "Nada aquí".
         const descripcionLimpia = String(descripcion ?? '').trim();
-        if (!descripcionLimpia) {
-            return res.status(400).json({ error: 'La descripción es obligatoria.' });
-        }
         if (descripcionLimpia.length > 2000) {
             return res.status(400).json({ error: 'La descripción no puede superar 2000 caracteres.' });
         }
@@ -1688,6 +1734,18 @@ router.put('/videos/:id', verificarAcceso, async (req, res) => {
                     return res.status(400).json({ error: 'La cultura no existe.' });
                 }
                 nuevaCultura = Number(culturaRows[0].id);
+                if (nuevaCultura !== Number(videoRows[0].cultura_id)) {
+                    // Revisión 2026-12 ("no cambia la cantidad de votos"):
+                    // cambiar de cultura también es cambiar de encuadre, y
+                    // antes no reiniciaba los votos. Además, sin subestilo
+                    // nuevo el video quedaba con una subcultura de otra cultura.
+                    if (subcultura_id === undefined || subcultura_id === null || subcultura_id === '') {
+                        return res.status(400).json({
+                            error: 'Elige un subestilo de la nueva cultura.'
+                        });
+                    }
+                    resetVotos = true;
+                }
                 campos.push('cultura_id = ?');
                 valores.push(nuevaCultura);
             }
@@ -1792,7 +1850,7 @@ router.put('/videos/:id', verificarAcceso, async (req, res) => {
             }
             throw trans;
         }
-        res.json({ success: true });
+        res.json({ success: true, votosReiniciados: resetVotos });
     } catch (error) {
         console.error('Error en PUT /videos/:id:', error.message);
         res.status(500).json({ error: 'Error interno del servidor.' });

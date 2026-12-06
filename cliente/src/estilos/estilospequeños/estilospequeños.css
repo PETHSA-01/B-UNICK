@@ -1081,3 +1081,45 @@
 @media (prefers-reduced-motion: reduce) {
   .notificacion { animation: none; }
 }
+/* ── Revisión 2026-12: barra de navegación en pantallas chicas ──
+   "Se cumple a medias, debido al tamaño de la pantalla":
+   1) En escritorio con poca altura (laptops, ventanas a media pantalla) los
+      últimos botones y el acceso al perfil quedaban fuera de la pantalla.
+      Ahora la barra usa la altura visible real y se desplaza por dentro.
+   2) En teléfonos angostos (≤ 400 px) los botones de 48 px no cabían y los de
+      las orillas quedaban cortados. Ahora se encogen hasta 36 px. */
+@media (min-width: 769px) and (max-height: 720px) {
+  .barra-lateral {
+    height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    gap: 4px;
+  }
+
+  .barra-lateral::-webkit-scrollbar {
+    display: none;
+  }
+
+  .barra-lateral-btn {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .barra-lateral {
+    gap: 2px;
+    justify-content: space-evenly;
+  }
+
+  .barra-lateral .barra-lateral-btn,
+  .barra-lateral .barra-lateral-btn--crear {
+    flex: 0 1 48px;
+    width: auto;
+    min-width: 36px;
+  }
+
+  .barra-lateral .barra-lateral-btn--crear {
+    flex-basis: 52px;
+  }
+}
