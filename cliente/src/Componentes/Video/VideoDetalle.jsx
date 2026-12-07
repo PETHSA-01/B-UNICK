@@ -6,7 +6,9 @@ import { useAuthModal } from '../../context/AuthModalContext'
 import api from '../../api/axios'
 import { Notificaciones } from '../elementos_pequeños/Notificaciones'
 import { formatearNumero } from '../../utils/formateo'
-import { serieLineal, repartoVotos } from '../../utils/estadisticas'
+import {
+  serieLineal, repartoVotos, ejeVertical, posicionHoy, tituloEje, cadaUnidad, etiquetaUltima
+} from '../../utils/estadisticas'
 import '../../estilos/VideoEstilos/video.css'
 
 const TITULO_TOAST = 'Becky te ha mandado un mensaje'
@@ -1346,8 +1348,8 @@ export const VideoDetalle = () => {
     const reparto = repartoVotos(r.votosFavor, r.votosContra)
     const dias = r.diasEnElSistema ?? 0
     const graficasTiempo = [
-      { clave: 'vistas', titulo: 'Vistas en el tiempo', formula: 'V(t) = r · t', tasaNombre: 'r', unidadTasa: 'vistas/día', serie: serieLineal(r.vistas, dias) },
-      { clave: 'likes', titulo: 'Likes en el tiempo', formula: 'L(t) = k · t', tasaNombre: 'k', unidadTasa: 'likes/día', serie: serieLineal(r.likes, dias) }
+      { clave: 'vistas', titulo: 'Vistas acumuladas', sustantivo: 'vistas', cuantos: 'Cuántas', formula: 'V(t) = r · t', tasaNombre: 'r', serie: serieLineal(r.vistas, dias) },
+      { clave: 'likes', titulo: 'Likes acumulados', sustantivo: 'likes', cuantos: 'Cuántos', formula: 'L(t) = k · t', tasaNombre: 'k', serie: serieLineal(r.likes, dias) }
     ]
 
     const diario = estadisticas.diario || []
@@ -1443,45 +1445,92 @@ export const VideoDetalle = () => {
           </strong>
         </div>
 
-        {/* Gráficas de vistas y likes con las fórmulas del DER (revisión
-            2026-12: "se necesita la fórmula" y "que el dato se use en la
-            fórmula"): la tasa sale de los totales entre los días en el
-            sistema y el eje sigue la tabla de rangos del DER. Ver
-            utils/estadisticas.js. */}
+        {/* Gráficas de vistas y likes acumulados (revisión 2026-12: "no se
+            entiende qué representan"). Cada barra = cuántas vistas o likes
+            tendría el video al cumplir esa marca de tiempo, con la fórmula
+            del DER V(t) = r·t / L(t) = k·t (r y k = total ÷ días en el
+            sistema). Hasta hoy es estimado; después, proyección. El eje de
+            tiempo sigue la tabla de rangos del DER. Ver utils/estadisticas.js. */}
         {graficasTiempo.map((g) => {
-          const maxValor = Math.max(1, ...g.serie.puntos.map((p) => p.valor))
-          const cadaCuanto = Math.ceil(g.serie.puntos.length / 7)
+          const { serie } = g
+          const eje = ejeVertical(serie.puntos[serie.puntos.length - 1]?.valor ?? 0)
+          const hoy = posicionHoy(serie)
+          const diasHoy = Math.max(1, dias)
+          const hayProyeccion = serie.puntos.some((p) => p.proyectado)
+          const idTitulo = `grafica-${g.clave}-titulo`
           return (
-            <div className="video-estadisticas-tiempo" key={g.clave}>
-              <div className="video-estadisticas-tendencia-titulo">
-                {g.titulo} <span className="video-estadisticas-formula">{g.formula}</span>
-              </div>
-              <p className="video-estadisticas-formula-dato">
-                {g.tasaNombre} = {formatearNumero(r[g.clave])} / {Math.max(1, dias)} día{Math.max(1, dias) === 1 ? '' : 's'} = {g.serie.tasa.toFixed(2)} {g.unidadTasa}
+            <section className="grafica-tiempo" key={g.clave} aria-labelledby={idTitulo}>
+              <h3 className="grafica-tiempo-titulo" id={idTitulo}>{g.titulo}</h3>
+              <p className="grafica-tiempo-subtitulo">
+                {g.cuantos} {g.sustantivo} tendría el video al cumplir {cadaUnidad(serie.escala)}, si sigue al ritmo de hoy.
               </p>
+
+              <dl className="grafica-tiempo-resumen">
+                <div>
+                  <dt>Hoy (día {dias})</dt>
+                  <dd>{formatearNumero(r[g.clave])}</dd>
+                </div>
+                <div>
+                  <dt>Ritmo promedio</dt>
+                  <dd>{formatearNumero(Math.round(serie.tasa))} / día</dd>
+                </div>
+                <div>
+                  <dt>Al cumplir {etiquetaUltima(serie)}</dt>
+                  <dd>≈ {formatearNumero(serie.puntos[serie.puntos.length - 1]?.valor ?? 0)}</dd>
+                </div>
+              </dl>
+
+              <ul className="grafica-tiempo-leyenda" aria-hidden="true">
+                <li><span className="grafica-tiempo-muestra grafica-tiempo-muestra--estimado" />Estimado hasta hoy</li>
+                {hayProyeccion && (
+                  <li><span className="grafica-tiempo-muestra grafica-tiempo-muestra--proyeccion" />Proyección</li>
+                )}
+                <li><span className="grafica-tiempo-muestra grafica-tiempo-muestra--hoy" />Hoy</li>
+              </ul>
+
               <div
-                className="video-estadisticas-tendencia video-estadisticas-tendencia--tiempo"
+                className="grafica-tiempo-cuerpo"
                 role="img"
-                aria-label={`${g.titulo}: ${g.serie.puntos.map((p) => `${p.etiqueta}, ${p.valor}${p.proyectado ? ' (proyección)' : ''}`).join('; ')}`}
+                aria-label={`${g.titulo} al cumplir ${cadaUnidad(serie.escala)}: ${serie.puntos.map((p) => `${p.etiqueta}, ${formatearNumero(p.valor)}${p.proyectado ? ' (proyección)' : ''}`).join('; ')}. Hoy es el día ${dias}.`}
               >
-                {g.serie.puntos.map((p, i) => (
-                  <div className="video-estadisticas-dia" key={p.t} title={`${p.etiqueta}: ${formatearNumero(p.valor)}${p.proyectado ? ' (proyección)' : ''}`}>
-                    <div
-                      className={`video-estadisticas-columna${p.proyectado ? ' video-estadisticas-columna--proyeccion' : ''}`}
-                      style={{ height: p.valor === 0 ? 3 : Math.max(6, Math.round((p.valor / maxValor) * 100)) }}
-                    >
-                      <span className={`video-estadisticas-seg video-estadisticas-seg--${g.clave}`} style={{ flexGrow: 1 }} />
-                    </div>
-                    <span className="video-estadisticas-dia-etiqueta">
-                      {(i + 1) % cadaCuanto === 0 || i === g.serie.puntos.length - 1 ? p.etiquetaCorta : ''}
-                    </span>
+                <div className="grafica-tiempo-eje-y" aria-hidden="true">
+                  {eje.marcas.map((m) => (
+                    <span key={m} style={{ bottom: `${(m / eje.max) * 100}%` }}>{formatearNumero(m)}</span>
+                  ))}
+                </div>
+                <div className="grafica-tiempo-area">
+                  <div className="grafica-tiempo-lineas" aria-hidden="true">
+                    {eje.marcas.map((m) => (
+                      <span key={m} style={{ bottom: `${(m / eje.max) * 100}%` }} />
+                    ))}
                   </div>
-                ))}
+                  <div className="grafica-tiempo-barras">
+                    {serie.puntos.map((p) => (
+                      <div className="grafica-tiempo-col" key={p.t}>
+                        <span
+                          className={`grafica-tiempo-barra${p.proyectado ? ' grafica-tiempo-barra--proyeccion' : ''}`}
+                          style={{ height: `${(p.valor / eje.max) * 100}%` }}
+                          data-tip={`${p.etiqueta.charAt(0).toUpperCase()}${p.etiqueta.slice(1)} (día ${Math.round(p.t)}): ≈ ${formatearNumero(p.valor)} ${g.sustantivo}${p.proyectado ? ' · proyección' : ' · estimado'}`}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className={`grafica-tiempo-hoy${hoy > 55 ? ' grafica-tiempo-hoy--derecha' : ''}`} style={{ left: `${hoy}%` }} aria-hidden="true">
+                    <span>Hoy · día {dias}</span>
+                  </div>
+                </div>
+                <div className="grafica-tiempo-eje-x" aria-hidden="true">
+                  {serie.puntos.map((p, i) => (
+                    <span key={p.t}>{(i + 1) * serie.escala.unidadesPorMarca}</span>
+                  ))}
+                </div>
+                <p className="grafica-tiempo-eje-x-titulo" aria-hidden="true">{tituloEje(serie.escala)}</p>
               </div>
-              {g.serie.puntos.some((p) => p.proyectado) && (
-                <small className="video-estadisticas-nota">Las barras claras son proyección del ritmo actual.</small>
-              )}
-            </div>
+
+              <p className="grafica-tiempo-calculo">
+                Cálculo: {g.formula}, con {g.tasaNombre} = {formatearNumero(r[g.clave])} {g.sustantivo} ÷ {diasHoy} día{diasHoy === 1 ? '' : 's'}.
+              </p>
+            </section>
           )
         })}
 
