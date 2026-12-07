@@ -1382,16 +1382,18 @@ export const VideoDetalle = () => {
               <span className="video-estadisticas-fila-valor">{formatearNumero(f.valor)}</span>
             </div>
           ))}
+          {/* El desglose a favor / en contra solo se ve al pasar el mouse
+              sobre el porcentaje de semejanza; aquí va el total de votos. */}
           <div className="video-estadisticas-fila">
             <span className="video-estadisticas-fila-etiqueta">Votos</span>
             <span className="video-estadisticas-fila-barra">
               <span
                 className="video-estadisticas-seg video-estadisticas-seg--favor"
-                style={{ width: `${Math.round((r.votosFavor / maxBarra) * 100)}%` }}
+                style={{ width: `${Math.round(((r.votosFavor + r.votosContra) / maxBarra) * 100)}%` }}
               />
             </span>
             <span className="video-estadisticas-fila-valor">
-              {formatearNumero(r.votosFavor)} a favor · {formatearNumero(r.votosContra)} en contra
+              {formatearNumero(r.votosFavor + r.votosContra)}
             </span>
           </div>
         </div>
@@ -1402,13 +1404,20 @@ export const VideoDetalle = () => {
         <div className="video-estadisticas-semejanza video-estadisticas-semejanza--barra">
           <div className="video-estadisticas-semejanza-cabecera">
             <span>Semejanza</span>
-            <strong>{r.semejanza === null ? '—' : `${r.semejanza}%`}</strong>
+            <strong
+              className="video-stat--votos"
+              tabIndex={0}
+              aria-label={`Semejanza ${r.semejanza === null ? 'aún no visible' : `${r.semejanza}%`}: ${formatearNumero(r.votosFavor)} votos a favor y ${formatearNumero(r.votosContra)} en contra`}
+              data-tip={`${formatearNumero(r.votosFavor)} a favor · ${formatearNumero(r.votosContra)} en contra`}
+            >
+              {r.semejanza === null ? '—' : `${r.semejanza}%`}
+            </strong>
           </div>
           {reparto ? (
             <div
               className="video-estadisticas-progreso"
               role="img"
-              aria-label={`${reparto.porcentajeFavor}% de los votos a favor: ${formatearNumero(reparto.favor)} a favor y ${formatearNumero(reparto.contra)} en contra`}
+              aria-label={`${reparto.porcentajeFavor}% de los votos a favor`}
             >
               <span className="video-estadisticas-progreso-favor" style={{ width: `${reparto.porcentajeFavor}%` }} />
               <span className="video-estadisticas-progreso-contra" style={{ width: `${100 - reparto.porcentajeFavor}%` }} />
@@ -1419,7 +1428,7 @@ export const VideoDetalle = () => {
           )}
           <small>
             {reparto
-              ? `${reparto.porcentajeFavor}% a favor · ${formatearNumero(reparto.favor)} a favor / ${formatearNumero(reparto.contra)} en contra`
+              ? `${reparto.porcentajeFavor}% de los votos a favor`
               : 'Todavía no hay votos'}
             {r.semejanza === null ? ' · el porcentaje público aparece al superar 1000 votos' : ''}
           </small>
