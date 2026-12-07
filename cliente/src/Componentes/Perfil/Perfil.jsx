@@ -7,6 +7,7 @@ import { useTema } from '../../context/TemaContext'
 import api from '../../api/axios'
 import { Notificaciones } from '../elementos_pequeños/Notificaciones'
 import { VideoCard } from '../Maquillajes/Maquillajes'
+import { ConversacionCard } from '../Conversaciones/Conversaciones'
 import { anchoColumnaMasonry, columnasMasonry, repartirEnColumnas } from '../Maquillajes/masonry'
 import { formatearNumero } from '../../utils/formateo'
 import '../../estilos/InicioDeSesionEstilos/iniciosesion.css'
@@ -206,36 +207,6 @@ const EstadoVacio = ({ clave, esMio }) => {
         </button>
       )}
     </div>
-  )
-}
-
-const ConversacionCard = ({ conv }) => {
-  const miniatura = conv.galeria?.[0] || null
-  return (
-    <li className="perfil-conv-item">
-      <Link to={`/conversaciones/${conv.id}`} className="perfil-conv-enlace">
-        <span className="perfil-conv-thumb">
-          {miniatura ? (
-            <img src={miniatura} alt="" loading="lazy" />
-          ) : (
-            <IconoChat />
-          )}
-        </span>
-        <span className="perfil-conv-cuerpo">
-          <span className="perfil-conv-tema">{conv.tema}</span>
-          <span className="perfil-conv-titulo">{conv.titulo}</span>
-          <span className="perfil-conv-meta">
-            <span className="perfil-conv-cultura">
-              {conv.cultura?.nombre}
-              {conv.subcultura?.nombre ? ` · ${conv.subcultura.nombre}` : ''}
-            </span>
-            <span className="perfil-conv-metricas">
-              {formatearNumero(conv.cantidadComentarios)} comentarios · {formatearNumero(conv.likes)} likes · {formatearNumero(conv.vistas)} vistas
-            </span>
-          </span>
-        </span>
-      </Link>
-    </li>
   )
 }
 
@@ -495,6 +466,30 @@ export const Perfil = () => {
   const [convError, setConvError] = useState({})
   const convSentinelRef = useRef(null)
   const convSeqRef = useRef({})
+  // La lista vive en un ref; este contador fuerza el re-render cuando un
+  // like cambia una conversación ya cargada.
+  const [, setConvVersion] = useState(0)
+
+  // Like desde la tarjeta (misma tarjeta y misma acción que en Conversaciones).
+  const alternarLikeConv = useCallback((conv) => {
+    if (!isAuthenticated) {
+      openModal('login')
+      return
+    }
+    api.post(`/conversaciones/${conv.id}/like`)
+      .then((res) => {
+        if (res.status !== 200 || !res.data?.success) return
+        convListaRef.current = convListaRef.current.map((c) =>
+          c.id === conv.id
+            ? { ...c, likes: res.data.cantidadLikes, estadoPropio: { ...(c.estadoPropio || {}), like: res.data.like } }
+            : c
+        )
+        setConvVersion((v) => v + 1)
+      })
+      .catch((err) => {
+        console.error('[Perfil] POST like de conversación falló', err?.response?.status, err?.response?.data || err?.message)
+      })
+  }, [isAuthenticated, openModal])
 
   const cargarConvTab = useCallback(async (pagina) => {
     const clave = 'chats'
@@ -963,9 +958,12 @@ export const Perfil = () => {
       }
       return (
         <div className="perfil-tab-conversaciones">
-          <ul className="perfil-conv-lista">
-            {convs.map((c) => <ConversacionCard key={c.id} conv={c} />)}
-          </ul>
+          {/* Misma tarjeta que el feed de Conversaciones (revisión 2026-12). */}
+          <div className="perfil-conv-lista">
+            {convs.map((c) => (
+              <ConversacionCard key={c.id} conversacion={c} onLike={alternarLikeConv} />
+            ))}
+          </div>
           <div ref={convSentinelRef} className="maquillajes-observer" aria-hidden="true" />
           {convCargando.chats && convs.length > 0 && (
             <p className="maquillajes-fin">Cargando más…</p>
