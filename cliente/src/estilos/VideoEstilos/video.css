@@ -2225,6 +2225,14 @@
     font-size: 10px;
     color: var(--color-texto-suave);
     text-transform: capitalize;
+    /* Altura fija aunque la etiqueta vaya vacía: en las gráficas de V(t) y
+       L(t) solo una de cada dos columnas lleva texto ("2m", "4m"…), y las
+       vacías medían 0 px, así que sus barras bajaban y quedaban
+       desalineadas respecto a las que sí tenían etiqueta. */
+    flex: 0 0 auto;
+    height: 14px;
+    line-height: 14px;
+    white-space: nowrap;
 }
 
 .video-estadisticas-leyenda {
@@ -2453,7 +2461,9 @@
 }
 
 .video-estadisticas-tendencia--tiempo {
-    height: 110px;
+    /* Barra más alta (100 px) + separación (6 px) + etiqueta (14 px) = 120 px.
+       Con 110 px las dos barras más altas se recortaban a la misma altura. */
+    height: 124px;
     gap: 2px;
 }
 
