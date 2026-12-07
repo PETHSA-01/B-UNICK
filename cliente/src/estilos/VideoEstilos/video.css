@@ -2356,12 +2356,20 @@
 }
 
 /* Las cifras a favor / en contra solo aparecen al poner el mouse encima
-   del porcentaje. :focus-visible es solo para quien navega con teclado (no
-   se activa al tocar en el celular), para no dejarle el dato inaccesible. */
-.video-stat--votos:hover::after,
+   del porcentaje. :focus-visible es solo para quien navega con teclado,
+   para no dejarle el dato inaccesible. */
 .video-stat--votos:focus-visible::after {
     opacity: 1;
     transform: translate(-50%, 0);
+}
+
+/* Solo con mouse real: en el celular un toque activa :hover y dejaba el
+   globo abierto. */
+@media (hover: hover) and (pointer: fine) {
+    .video-stat--votos:hover::after {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
 }
 
 .video-stat--votos:focus-visible {
