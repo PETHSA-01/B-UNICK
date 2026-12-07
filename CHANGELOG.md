@@ -40,6 +40,19 @@ versionado es [SemVer](https://semver.org/lang/es/).
   vistas, a partir de 20 vistas), su autora recibe la notificación
   `conversacion_eliminada` con el título y el motivo, y un botón para ir al
   foro.
+### Cambiado — Pestaña Chats del Perfil con la tarjeta de Conversaciones
+
+- La pestaña **Chats** del Perfil usa la misma tarjeta que el feed de
+  Conversaciones (`ConversacionCard`): estrella de like, autor, chips de tema y
+  cultura, extracto, miniatura, comentarios y última respuesta. Se puede dar
+  like desde el perfil.
+- `GET /perfil/conversaciones` y `GET /usuarios/:id/conversaciones` devuelven
+  los mismos campos de tarjeta que el feed (`estadoPropio.like`,
+  `ultimosParticipantes`, `ultimaRespuesta`), con la nueva función
+  `completarTarjetas` que comparten los tres endpoints.
+- Extracto de la tarjeta: hasta 200 caracteres y "..." solo si el texto
+  original es más largo (`cliente/src/utils/texto.js`). Se quitó el recorte a
+  2 líneas, que cortaba antes de los 200 caracteres.
 
 ### Cambiado — Gráficas de vistas y likes más claras
 

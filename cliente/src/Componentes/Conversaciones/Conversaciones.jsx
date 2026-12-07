@@ -11,13 +11,10 @@ import { useAuth } from '../../context/AuthContext'
 import { useAuthModal } from '../../context/AuthModalContext'
 import { ConversacionNueva } from './ConversacionNueva'
 import { formatearNumero } from '../../utils/formateo'
+import { recortarTexto } from '../../utils/texto'
 import '../../estilos/ConversacionesEstilos/conversaciones.css'
 
 const LIMITE = 30
-
-// Máximo de caracteres del extracto mostrado en la miniatura de la tarjeta.
-// El texto completo sigue disponible en el detalle de la conversación.
-const MAX_CARACTERES_PREVIEW = 200
 
 // Temas de las pestañas (RQFN126). El backend las sirve desde su whitelist;
 // este fallback se usa si el catálogo no carga.
@@ -129,12 +126,9 @@ function IconoEstrella() {
 // extracto de 200 caracteres con miniatura de portada y pie con avatares
 // de los últimos participantes y tiempo de la última respuesta.
 export function ConversacionCard({ conversacion, onLike }) {
-  const preview = useMemo(() => {
-    const t = (conversacion.texto || '').replace(/\s+/g, ' ').trim()
-    return t.length > MAX_CARACTERES_PREVIEW
-      ? `${t.slice(0, MAX_CARACTERES_PREVIEW).trimEnd()}…`
-      : t
-  }, [conversacion.texto])
+  // Hasta 200 caracteres; si el texto original es más largo, termina en
+  // "..." (utils/texto.js). El texto completo está en el detalle.
+  const preview = useMemo(() => recortarTexto(conversacion.texto), [conversacion.texto])
 
   const galeria = conversacion.galeria || []
   const fotoPortada = galeria[0] || null
