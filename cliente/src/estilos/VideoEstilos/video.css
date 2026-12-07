@@ -2075,7 +2075,12 @@
 
 .video-estadisticas-fila {
     display: grid;
-    grid-template-columns: 96px 1fr auto;
+    /* Columna del número con ancho fijo: con "auto" cada fila medía según su
+       cifra ("1.1k", "966", "0") y las barras quedaban desalineadas. El mismo
+       ancho sirve para el resumen y para "Elementos en contra", cuyo valor
+       más largo es cifra + porcentaje ("1000 · 100%"), así todas las barras
+       del panel empiezan y terminan en el mismo punto. */
+    grid-template-columns: 96px minmax(0, 1fr) 11ch;
     align-items: center;
     gap: 12px;
     font-size: 13px;
