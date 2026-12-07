@@ -2327,12 +2327,15 @@
 .video-stat--votos {
     position: relative;
     cursor: help;
+    outline: none;
 }
 
 .video-stat--votos::after {
     content: attr(data-tip);
     position: absolute;
-    bottom: calc(100% + 8px);
+    /* Abre hacia abajo: el % está cerca del borde superior del panel, que se
+       desplaza por dentro y recortaría un globo hacia arriba. */
+    top: calc(100% + 8px);
     left: 50%;
     z-index: 30;
     width: max-content;
@@ -2347,11 +2350,14 @@
     padding: 6px 10px;
     box-shadow: 0 8px 20px var(--color-sombra);
     opacity: 0;
-    transform: translate(-50%, 4px);
+    transform: translate(-50%, -4px);
     pointer-events: none;
     transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
+/* Las cifras a favor / en contra solo aparecen al poner el mouse encima
+   del porcentaje. :focus-visible es solo para quien navega con teclado (no
+   se activa al tocar en el celular), para no dejarle el dato inaccesible. */
 .video-stat--votos:hover::after,
 .video-stat--votos:focus-visible::after {
     opacity: 1;
