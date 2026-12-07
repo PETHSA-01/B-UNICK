@@ -2461,3 +2461,311 @@
         transition: none;
     }
 }
+
+/* ══════════════════════════════════════════════════════════════
+   Gráficas de vistas y likes acumulados (revisión 2026-12:
+   "no se entiende qué representan"). Eje con cifras, línea de
+   "Hoy", estimado vs. proyección y globo con el detalle.
+   ══════════════════════════════════════════════════════════════ */
+.grafica-tiempo {
+    padding: 18px 0 6px;
+    border-top: 1px solid var(--color-fondo2);
+}
+
+.grafica-tiempo-titulo {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--color-h1);
+}
+
+.grafica-tiempo-subtitulo {
+    margin: 2px 0 12px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--color-texto-suave);
+}
+
+.grafica-tiempo-resumen {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0 0 12px;
+}
+
+.grafica-tiempo-resumen div {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--color-fondo2);
+    border-radius: 10px;
+    padding: 8px 10px;
+    min-width: 0;
+}
+
+.grafica-tiempo-resumen dt {
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--color-texto-suave);
+}
+
+.grafica-tiempo-resumen dd {
+    margin: 2px 0 0;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--color-h1);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.grafica-tiempo-leyenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+    color: var(--color-texto-suave);
+}
+
+.grafica-tiempo-leyenda li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.grafica-tiempo-muestra {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+}
+
+.grafica-tiempo-muestra--estimado,
+.grafica-tiempo-barra {
+    background: var(--color-acento-fuerte);
+}
+
+/* Rayas (no solo un tono más claro): la proyección se distingue sin depender del color. */
+.grafica-tiempo-muestra--proyeccion,
+.grafica-tiempo-barra--proyeccion {
+    background: repeating-linear-gradient(
+        135deg,
+        var(--color-fondo3) 0 3px,
+        var(--color-fondo2) 3px 6px
+    );
+    box-shadow: inset 0 0 0 1px var(--color-fondo3);
+}
+
+.grafica-tiempo-muestra--hoy {
+    width: 0;
+    height: 12px;
+    border-radius: 0;
+    border-left: 2px dashed var(--color-texto-suave);
+}
+
+.grafica-tiempo-cuerpo {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 170px auto auto;
+    column-gap: 8px;
+}
+
+.grafica-tiempo-eje-y {
+    position: relative;
+    grid-row: 1;
+    min-width: 4ch;
+}
+
+.grafica-tiempo-eje-y span {
+    position: absolute;
+    right: 0;
+    transform: translateY(50%);
+    font-size: 11px;
+    line-height: 1;
+    color: var(--color-texto-suave);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.grafica-tiempo-area {
+    position: relative;
+    grid-row: 1;
+    grid-column: 2;
+    border-bottom: 1px solid var(--color-elementos);
+}
+
+.grafica-tiempo-lineas span {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    border-top: 1px solid var(--color-fondo2);
+}
+
+.grafica-tiempo-barras {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 2px;
+}
+
+/* Todas las columnas miden lo mismo y se apoyan en la misma base: las
+   etiquetas del eje van en su propia fila, así una columna sin texto ya no
+   puede bajar o subir su barra. */
+.grafica-tiempo-col {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.grafica-tiempo-barra {
+    position: relative;
+    display: block;
+    width: 70%;
+    max-width: 22px;
+    min-height: 2px;
+    border-radius: 4px 4px 0 0;
+}
+
+.grafica-tiempo-barra::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    z-index: 30;
+    width: max-content;
+    max-width: 220px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--color-fondo3);
+    background: var(--color-fondo);
+    color: var(--color-p);
+    font-size: 12px;
+    line-height: 1.35;
+    box-shadow: 0 8px 20px var(--color-sombra);
+    opacity: 0;
+    transform: translate(-50%, 4px);
+    pointer-events: none;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .grafica-tiempo-col:hover .grafica-tiempo-barra::after {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+
+    .grafica-tiempo-col:hover .grafica-tiempo-barra {
+        filter: brightness(1.12);
+    }
+}
+
+/* Los globos de las últimas columnas se abren hacia la izquierda para no salirse. */
+.grafica-tiempo-col:nth-last-child(-n + 3) .grafica-tiempo-barra::after {
+    left: auto;
+    right: 0;
+    transform: translate(0, 4px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .grafica-tiempo-col:nth-last-child(-n + 3):hover .grafica-tiempo-barra::after {
+        transform: translate(0, 0);
+    }
+}
+
+.grafica-tiempo-col:nth-child(-n + 2) .grafica-tiempo-barra::after {
+    left: 0;
+    transform: translate(0, 4px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .grafica-tiempo-col:nth-child(-n + 2):hover .grafica-tiempo-barra::after {
+        transform: translate(0, 0);
+    }
+}
+
+.grafica-tiempo-hoy {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 2px dashed var(--color-texto-suave);
+    pointer-events: none;
+}
+
+.grafica-tiempo-hoy span {
+    position: absolute;
+    top: 0;
+    left: 6px;
+    font-size: 11px;
+    line-height: 1.3;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--color-fondo);
+    color: var(--color-texto-suave);
+    white-space: nowrap;
+}
+
+/* Si "Hoy" cae en la mitad derecha, la etiqueta va a la izquierda de la línea. */
+.grafica-tiempo-hoy--derecha span {
+    left: auto;
+    right: 6px;
+}
+
+.grafica-tiempo-eje-x {
+    grid-row: 2;
+    grid-column: 2;
+    display: flex;
+    gap: 2px;
+    padding-top: 4px;
+}
+
+.grafica-tiempo-eje-x span {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    font-size: 11px;
+    color: var(--color-texto-suave);
+    font-variant-numeric: tabular-nums;
+}
+
+.grafica-tiempo-eje-x-titulo {
+    grid-row: 3;
+    grid-column: 2;
+    margin: 2px 0 0;
+    text-align: center;
+    font-size: 12px;
+    color: var(--color-texto-suave);
+}
+
+.grafica-tiempo-calculo {
+    margin: 8px 0 0;
+    font-size: 11px;
+    color: var(--color-texto-suave);
+}
+
+/* Con muchas columnas (eje de 28 días) solo se rotulan las de cada semana. */
+.grafica-tiempo-cuerpo:has(.grafica-tiempo-col:nth-child(13)) .grafica-tiempo-eje-x span:not(:nth-child(7n)):not(:first-child) {
+    color: transparent;
+}
+
+@media (max-width: 480px) {
+    .grafica-tiempo-resumen dd {
+        font-size: 14px;
+    }
+
+        /* Se rotulan los pares para que la última marca (12, 28…) siempre se vea. */
+.grafica-tiempo-cuerpo:has(.grafica-tiempo-col:nth-child(8)) .grafica-tiempo-eje-x span:nth-child(odd) {
+        color: transparent;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .grafica-tiempo-barra::after {
+        transition: none;
+    }
+}

@@ -81,3 +81,50 @@ export function repartoVotos(favor, contra) {
   if (total === 0) return null
   return { favor: of, contra: oc, total, porcentajeFavor: Math.round((of / total) * 100) }
 }
+
+// ── Ayudas de presentación para las gráficas de V(t) y L(t) ──
+
+const NOMBRE_UNIDAD = { día: ['día', 'días'], mes: ['mes', 'meses'], año: ['año', 'años'] }
+
+// "Meses desde la publicación", "Días desde…" o "Años desde…".
+export function tituloEje(escala) {
+  const plural = NOMBRE_UNIDAD[escala.unidad][1]
+  return `${plural.charAt(0).toUpperCase()}${plural.slice(1)} desde la publicación`
+}
+
+// "al cumplir cada mes" / "cada 2 meses" / "cada día"
+export function cadaUnidad(escala) {
+  const [singular, plural] = NOMBRE_UNIDAD[escala.unidad]
+  return escala.unidadesPorMarca > 1 ? `cada ${escala.unidadesPorMarca} ${plural}` : `cada ${singular}`
+}
+
+// Etiqueta larga de la última marca: "12 meses", "7 días", "5 años".
+export function etiquetaUltima(serie) {
+  return serie.puntos[serie.puntos.length - 1]?.etiqueta ?? ''
+}
+
+// Eje vertical con números redondos: máximo "bonito" y 4 divisiones.
+export function ejeVertical(maximo, divisiones = 4) {
+  const max = Math.max(0, Number(maximo) || 0)
+  if (max === 0) return { max: divisiones, marcas: [...Array(divisiones + 1)].map((_, i) => i) }
+  const crudo = max / divisiones
+  const potencia = 10 ** Math.floor(Math.log10(crudo))
+  // Son conteos (vistas, likes): el paso nunca baja de 1.
+  const paso = Math.max(1, [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * potencia).find((p) => p >= crudo))
+  const tope = paso * divisiones
+  return { max: tope, marcas: [...Array(divisiones + 1)].map((_, i) => Math.round(paso * i)) }
+}
+
+// Posición horizontal de "Hoy" (0–100 %) sobre columnas de igual ancho, con
+// el centro de la columna i en ((i − 0,5) / N). Si hoy queda antes de la
+// primera marca, la línea se dibuja proporcionalmente dentro de la primera
+// columna; si queda después de la última, se ancla al final.
+export function posicionHoy(serie) {
+  const { escala, puntos } = serie
+  const n = puntos.length
+  if (!n) return 0
+  const diasPorMarca = escala.unidadesPorMarca * escala.diasPorUnidad
+  const enMarcas = escala.dias / diasPorMarca
+  const pos = enMarcas < 1 ? (enMarcas * 0.5) / n : (enMarcas - 0.5) / n
+  return Math.min(100, Math.max(0, pos * 100))
+}

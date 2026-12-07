@@ -6,6 +6,22 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Cambiado — Gráficas de vistas y likes más claras
+
+- Las gráficas de V(t) y L(t) pasan a llamarse **Vistas acumuladas** y
+  **Likes acumulados**, con un subtítulo que dice qué representa cada barra.
+- Resumen arriba: total de hoy, ritmo promedio por día y total estimado al
+  final del eje.
+- Eje vertical con cifras redondas y líneas guía; cada columna lleva su
+  número en el eje horizontal y el eje tiene título ("Meses desde la
+  publicación").
+- Línea punteada de **Hoy** con el día; estimado (relleno) frente a
+  proyección (rayado), con leyenda.
+- Globo al pasar el mouse con el periodo, el día y el valor.
+- Las barras ya no se desalinean: las etiquetas van en su propia fila.
+- Ayudas nuevas en `cliente/src/utils/estadisticas.js`: `ejeVertical`,
+  `posicionHoy`, `tituloEje`, `cadaUnidad`, `etiquetaUltima`.
+
 ### Corregido — Revisión de requerimientos (comentarios del 23 nov al 4 dic de 2026)
 
 - **Feed de Maquillajes**: el selector "Ordenar por" no tenía efecto con
