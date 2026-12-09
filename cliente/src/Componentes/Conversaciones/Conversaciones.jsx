@@ -11,13 +11,11 @@ import { useAuth } from '../../context/AuthContext'
 import { useAuthModal } from '../../context/AuthModalContext'
 import { ConversacionNueva } from './ConversacionNueva'
 import { formatearNumero } from '../../utils/formateo'
+import { recortarTexto } from '../../utils/texto'
 import '../../estilos/ConversacionesEstilos/conversaciones.css'
+import { IconoEstrella } from '../elementos_pequeños/IconoEstrella'
 
 const LIMITE = 30
-
-// Máximo de caracteres del extracto mostrado en la miniatura de la tarjeta.
-// El texto completo sigue disponible en el detalle de la conversación.
-const MAX_CARACTERES_PREVIEW = 200
 
 // Temas de las pestañas (RQFN126). El backend las sirve desde su whitelist;
 // este fallback se usa si el catálogo no carga.
@@ -112,29 +110,14 @@ function IconoCalendario() {
   )
 }
 
-// Estrella de like de la columna de votos (revisión 2026-12: "cambiar el svg
-// a el de la estrella", el mismo icono que usan el feed y el detalle de
-// video). Contorno por defecto y rellena cuando ya hay like: el relleno lo
-// decide el CSS con la clase.
-function IconoEstrella() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-    </svg>
-  )
-}
-
 // Tarjeta de conversación estilo foro/Reddit (rediseño 2026-10-01):
 // columna de votos de 56px + contenido con metadatos, chips, título,
 // extracto de 200 caracteres con miniatura de portada y pie con avatares
 // de los últimos participantes y tiempo de la última respuesta.
 export function ConversacionCard({ conversacion, onLike }) {
-  const preview = useMemo(() => {
-    const t = (conversacion.texto || '').replace(/\s+/g, ' ').trim()
-    return t.length > MAX_CARACTERES_PREVIEW
-      ? `${t.slice(0, MAX_CARACTERES_PREVIEW).trimEnd()}…`
-      : t
-  }, [conversacion.texto])
+  // Hasta 200 caracteres; si el texto original es más largo, termina en
+  // "..." (utils/texto.js). El texto completo está en el detalle.
+  const preview = useMemo(() => recortarTexto(conversacion.texto), [conversacion.texto])
 
   const galeria = conversacion.galeria || []
   const fotoPortada = galeria[0] || null

@@ -14,6 +14,7 @@ import { Notificaciones } from '../elementos_pequeños/Notificaciones'
 import { AlertaBecky } from '../elementos_pequeños/AlertaBecky'
 import { formatearNumero } from '../../utils/formateo'
 import '../../estilos/ConversacionesEstilos/conversaciones-detalle.css'
+import { IconoEstrella } from '../elementos_pequeños/IconoEstrella'
 
 const TITULO_TOAST = 'Becky te ha mandado un mensaje'
 
@@ -24,16 +25,6 @@ function iniciales(nombre) {
     .slice(0, 2)
     .map((p) => p[0].toUpperCase())
     .join('')
-}
-
-// Likes con estrella, igual que el feed y el detalle de video (revisión
-// 2026-12: "cambiar svg").
-function IconoEstrella({ filled = false }) {
-  return (
-    <svg viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-    </svg>
-  )
 }
 
 function IconoBandera() {
@@ -391,7 +382,7 @@ export function ConversacionDetalle() {
             onClick={toggleLike}
             aria-pressed={conversacion.estadoPropio.like}
           >
-            <IconoEstrella filled={conversacion.estadoPropio.like} />
+            <IconoEstrella />
             <span>{formatearNumero(conversacion.likes)}</span>
           </button>
           <button
@@ -448,7 +439,7 @@ export function ConversacionDetalle() {
                       onClick={() => toggleLikeComentario(c)}
                       aria-pressed={c.likeDado}
                     >
-                      <IconoEstrella filled={c.likeDado} /> {formatearNumero(c.cantidadLikes)}
+                      <IconoEstrella /> {formatearNumero(c.cantidadLikes)}
                     </button>
                     <button
                       type="button"
@@ -498,7 +489,7 @@ export function ConversacionDetalle() {
                                 onClick={() => toggleLikeComentario(r)}
                                 aria-pressed={r.likeDado}
                               >
-                                <IconoEstrella filled={r.likeDado} /> {formatearNumero(r.cantidadLikes)}
+                                <IconoEstrella /> {formatearNumero(r.cantidadLikes)}
                               </button>
                             </div>
                           </div>

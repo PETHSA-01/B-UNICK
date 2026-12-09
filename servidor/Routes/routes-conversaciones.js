@@ -65,11 +65,97 @@ const JOINS_CONVERSACION = `FROM conversaciones c
                GROUP BY conversacion_id) co ON co.conversacion_id = c.id`;
 
 // -------------------------------------------------------------------
+// Datos de tarjeta que no salen del SELECT principal: miniaturas de la
+// galería, like propio, avatares de los últimos participantes y fecha de
+// la última respuesta. La usan el feed y la pestaña Chats del Perfil
+// (revisión 2026-12: "la misma miniatura que en Conversaciones"), así las
+// dos tarjetas reciben exactamente los mismos campos.
+// -------------------------------------------------------------------
+async function completarTarjetas(pool, conversaciones, usuarioSesionId) {
+    if (conversaciones.length === 0) return;
+
+    const convIds = conversaciones.map((c) => c.id);
+    const lugar = convIds.map(() => '?').join(', ');
+    const [galeriaRows] = await pool.execute(
+        `SELECT conversacion_id, url_imagen FROM imagenes_conversacion
+         WHERE conversacion_id IN (${lugar})
+         ORDER BY conversacion_id ASC, orden ASC, id ASC`,
+        convIds
+    );
+    const galeriaPorConv = new Map();
+    galeriaRows.forEach((g) => {
+        const cid = Number(g.conversacion_id);
+        if (!galeriaPorConv.has(cid)) galeriaPorConv.set(cid, []);
+        if (galeriaPorConv.get(cid).length < MAX_IMAGENES) {
+            galeriaPorConv.get(cid).push(g.url_imagen);
+        }
+    });
+    conversaciones.forEach((c) => {
+        c.galeria = galeriaPorConv.get(c.id) || [];
+    });
+
+    // Like propio por conversación: rellena la estrella de la
+    // tarjeta (mismo patrón que estadoPropio del detalle). Sin sesión,
+    // todas quedan como no likeadas.
+    const likeSet = new Set();
+    if (usuarioSesionId) {
+        const [likeRows] = await pool.execute(
+            `SELECT conversacion_id FROM likes_conversacion
+             WHERE usuario_id = ? AND conversacion_id IN (${lugar})`,
+            [usuarioSesionId, ...convIds]
+        );
+        likeRows.forEach((r) => likeSet.add(Number(r.conversacion_id)));
+    }
+    conversaciones.forEach((c) => {
+        c.estadoPropio = { like: likeSet.has(c.id), denuncie: false };
+    });
+
+    // Últimos participantes (distintos) y fecha de la última respuesta:
+    // la tarjeta muestra el grupo de avatares y el "última respuesta hace Xh".
+    const participantesPorConv = new Map();
+    const [comentariosFeed] = await pool.execute(
+        `SELECT cm.conversacion_id, cm.usuario_id, cm.fecha, u.foto_perfil AS autor_foto
+         FROM comentarios cm
+         JOIN usuarios u ON u.id = cm.usuario_id
+         WHERE cm.conversacion_id IN (${lugar})
+         ORDER BY cm.fecha DESC, cm.id DESC`,
+        convIds
+    );
+    comentariosFeed.forEach((r) => {
+        const cid = Number(r.conversacion_id);
+        if (!participantesPorConv.has(cid)) {
+            participantesPorConv.set(cid, {
+                fotos: [],
+                vistos: new Set(),
+                ultimaRespuesta: null
+            });
+        }
+        const grupo = participantesPorConv.get(cid);
+        if (grupo.ultimaRespuesta === null) {
+            // La primera fila (más reciente) marca la última respuesta.
+            grupo.ultimaRespuesta = r.fecha;
+            grupo.fotos.push(r.autor_foto);
+            grupo.vistos.add(Number(r.usuario_id));
+        } else if (!grupo.vistos.has(Number(r.usuario_id)) && grupo.fotos.length < MAX_PARTICIPANTES) {
+            grupo.vistos.add(Number(r.usuario_id));
+            grupo.fotos.push(r.autor_foto);
+        }
+    });
+    conversaciones.forEach((c) => {
+        const grupo = participantesPorConv.get(c.id);
+        c.ultimosParticipantes = grupo
+            ? grupo.fotos.map((f) => resolverFotoPerfil(f))
+            : [];
+        c.ultimaRespuesta = grupo ? grupo.ultimaRespuesta : null;
+    });
+}
+
+// -------------------------------------------------------------------
 // Conversaciones iniciadas por un usuario (pestaña Chats del Perfil):
 // misma forma de respuesta que el feed, filtrada por creador y con las
 // miniaturas de galería cargadas por página (RQFN126/RQFN137).
 // -------------------------------------------------------------------
-async function listarConversacionesDe(pool, usuarioId, pagina, limite) {
+async function listarConversacionesDe(pool, usuarioId, pagina, limite, usuarioSesionId = null) {
     const offset = (pagina - 1) * limite;
 
     const [totalRows] = await pool.execute(
@@ -86,29 +172,7 @@ async function listarConversacionesDe(pool, usuarioId, pagina, limite) {
     );
 
     const conversaciones = rows.map((fila) => armarConversacion(fila));
-
-    // Miniaturas: primeras imágenes de cada conversación (mismo patrón del feed).
-    if (conversaciones.length > 0) {
-        const convIds = conversaciones.map((c) => c.id);
-        const lugar = convIds.map(() => '?').join(', ');
-        const [galeriaRows] = await pool.execute(
-            `SELECT conversacion_id, url_imagen FROM imagenes_conversacion
-             WHERE conversacion_id IN (${lugar})
-             ORDER BY conversacion_id ASC, orden ASC, id ASC`,
-            convIds
-        );
-        const galeriaPorConv = new Map();
-        galeriaRows.forEach((g) => {
-            const cid = Number(g.conversacion_id);
-            if (!galeriaPorConv.has(cid)) galeriaPorConv.set(cid, []);
-            if (galeriaPorConv.get(cid).length < MAX_IMAGENES) {
-                galeriaPorConv.get(cid).push(g.url_imagen);
-            }
-        });
-        conversaciones.forEach((c) => {
-            c.galeria = galeriaPorConv.get(c.id) || [];
-        });
-    }
+    await completarTarjetas(pool, conversaciones, usuarioSesionId);
 
     return { conversaciones, total, hasMore: offset + conversaciones.length < total };
 }
@@ -223,82 +287,7 @@ router.get('/conversaciones', async (req, res) => {
 
         // Miniaturas de las tarjetas: las primeras imágenes de cada conversación
         // (hasta MAX_IMAGENES), en una consulta por página para no multiplicar filas.
-        if (conversaciones.length > 0) {
-            const convIds = conversaciones.map((c) => c.id);
-            const lugar = convIds.map(() => '?').join(', ');
-            const [galeriaRows] = await pool.execute(
-                `SELECT conversacion_id, url_imagen FROM imagenes_conversacion
-                 WHERE conversacion_id IN (${lugar})
-                 ORDER BY conversacion_id ASC, orden ASC, id ASC`,
-                convIds
-            );
-            const galeriaPorConv = new Map();
-            galeriaRows.forEach((g) => {
-                const cid = Number(g.conversacion_id);
-                if (!galeriaPorConv.has(cid)) galeriaPorConv.set(cid, []);
-                if (galeriaPorConv.get(cid).length < MAX_IMAGENES) {
-                    galeriaPorConv.get(cid).push(g.url_imagen);
-                }
-            });
-            conversaciones.forEach((c) => {
-                c.galeria = galeriaPorConv.get(c.id) || [];
-            });
-
-            // Like propio por conversación: rellena la flecha de votos de la
-            // tarjeta (mismo patrón que estadoPropio del detalle). Sin sesión,
-            // todas quedan como no likeadas.
-            const likeSet = new Set();
-            if (sesion) {
-                const [likeRows] = await pool.execute(
-                    `SELECT conversacion_id FROM likes_conversacion
-                     WHERE usuario_id = ? AND conversacion_id IN (${lugar})`,
-                    [sesion.id, ...convIds]
-                );
-                likeRows.forEach((r) => likeSet.add(Number(r.conversacion_id)));
-            }
-            conversaciones.forEach((c) => {
-                c.estadoPropio = { like: likeSet.has(c.id), denuncie: false };
-            });
-
-            // Últimos participantes (distintos) y fecha de la última respuesta:
-            // la tarjeta muestra el grupo de avatares y el "última respuesta hace Xh".
-            const participantesPorConv = new Map();
-            const [comentariosFeed] = await pool.execute(
-                `SELECT cm.conversacion_id, cm.usuario_id, cm.fecha, u.foto_perfil AS autor_foto
-                 FROM comentarios cm
-                 JOIN usuarios u ON u.id = cm.usuario_id
-                 WHERE cm.conversacion_id IN (${lugar})
-                 ORDER BY cm.fecha DESC, cm.id DESC`,
-                convIds
-            );
-            comentariosFeed.forEach((r) => {
-                const cid = Number(r.conversacion_id);
-                if (!participantesPorConv.has(cid)) {
-                    participantesPorConv.set(cid, {
-                        fotos: [],
-                        vistos: new Set(),
-                        ultimaRespuesta: null
-                    });
-                }
-                const grupo = participantesPorConv.get(cid);
-                if (grupo.ultimaRespuesta === null) {
-                    // La primera fila (más reciente) marca la última respuesta.
-                    grupo.ultimaRespuesta = r.fecha;
-                    grupo.fotos.push(r.autor_foto);
-                    grupo.vistos.add(Number(r.usuario_id));
-                } else if (!grupo.vistos.has(Number(r.usuario_id)) && grupo.fotos.length < MAX_PARTICIPANTES) {
-                    grupo.vistos.add(Number(r.usuario_id));
-                    grupo.fotos.push(r.autor_foto);
-                }
-            });
-            conversaciones.forEach((c) => {
-                const grupo = participantesPorConv.get(c.id);
-                c.ultimosParticipantes = grupo
-                    ? grupo.fotos.map((f) => resolverFotoPerfil(f))
-                    : [];
-                c.ultimaRespuesta = grupo ? grupo.ultimaRespuesta : null;
-            });
-        }
+        await completarTarjetas(pool, conversaciones, sesion ? sesion.id : null);
 
         res.json({
             success: true,
@@ -324,7 +313,7 @@ router.get('/perfil/conversaciones', verificarAcceso, async (req, res) => {
     try {
         const pagina = Math.max(1, Number(req.query.pagina) || 1);
         const limite = Math.min(60, Math.max(1, Number(req.query.limite) || 30));
-        const data = await listarConversacionesDe(pool, usuarioId, pagina, limite);
+        const data = await listarConversacionesDe(pool, usuarioId, pagina, limite, usuarioId);
         res.json({ success: true, ...data, pagina, limite });
     } catch (error) {
         console.error('Error en GET /perfil/conversaciones:', error.message);
@@ -355,7 +344,7 @@ router.get('/usuarios/:id/conversaciones', verificarAcceso, async (req, res) => 
         }
         const pagina = Math.max(1, Number(req.query.pagina) || 1);
         const limite = Math.min(60, Math.max(1, Number(req.query.limite) || 30));
-        const data = await listarConversacionesDe(pool, targetId, pagina, limite);
+        const data = await listarConversacionesDe(pool, targetId, pagina, limite, req.user.id);
         res.json({ success: true, ...data, pagina, limite });
     } catch (error) {
         console.error('Error en GET /usuarios/:id/conversaciones:', error.message);

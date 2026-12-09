@@ -6,6 +6,18 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Cambiado — Misma estrella para todos los likes
+
+- Nuevo componente `IconoEstrella` (`elementos_pequeños/IconoEstrella.jsx`),
+  la estrella del detalle de video, usado en todos los likes: tarjetas del
+  inicio, detalle de video (escritorio, móvil y comentarios), tarjetas y
+  detalle de conversaciones (también en comentarios y respuestas) y la
+  estadística de likes del perfil.
+- Con like dado, las conversaciones pintan la estrella rellena en rosa
+  (`--color-acento2`), igual que los videos.
+- Incluye la pestaña Chats del perfil con la misma tarjeta de Conversaciones
+  (antes en el PR #4).
+
 ### Corregido — Orden de las preferencias por cultura
 
 - Las 3 subculturas preferidas se ordenan por los likes totales de su
@@ -40,6 +52,19 @@ versionado es [SemVer](https://semver.org/lang/es/).
   vistas, a partir de 20 vistas), su autora recibe la notificación
   `conversacion_eliminada` con el título y el motivo, y un botón para ir al
   foro.
+### Cambiado — Pestaña Chats del Perfil con la tarjeta de Conversaciones
+
+- La pestaña **Chats** del Perfil usa la misma tarjeta que el feed de
+  Conversaciones (`ConversacionCard`): estrella de like, autor, chips de tema y
+  cultura, extracto, miniatura, comentarios y última respuesta. Se puede dar
+  like desde el perfil.
+- `GET /perfil/conversaciones` y `GET /usuarios/:id/conversaciones` devuelven
+  los mismos campos de tarjeta que el feed (`estadoPropio.like`,
+  `ultimosParticipantes`, `ultimaRespuesta`), con la nueva función
+  `completarTarjetas` que comparten los tres endpoints.
+- Extracto de la tarjeta: hasta 200 caracteres y "..." solo si el texto
+  original es más largo (`cliente/src/utils/texto.js`). Se quitó el recorte a
+  2 líneas, que cortaba antes de los 200 caracteres.
 
 ### Cambiado — Gráficas de vistas y likes más claras
 
