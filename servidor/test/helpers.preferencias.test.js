@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { combinarPreferencias, actualizarPreferencias, obtenerPreferencias } = require('../helpers/preferencias');
+const { combinarPreferencias, ordenarPorCultura, actualizarPreferencias, obtenerPreferencias } = require('../helpers/preferencias');
 
 const p = (subcultura_id, cultura_id) => ({ subcultura_id, cultura_id });
 
@@ -26,6 +26,17 @@ function basePrueba({ guardadas = [], porLikes = [] } = {}) {
 test('combinarPreferencias: likes primero, luego las guardadas, sin repetir y hasta 3', () => {
     const r = combinarPreferencias([p(48, 6), p(8, 1)], [p(8, 1), p(11, 2), p(33, 5)]);
     assert.deepEqual(r, [p(48, 6), p(8, 1), p(11, 2)]);
+});
+
+test('ordenarPorCultura: va primero la cultura con más likes aunque su subcultura tenga menos', () => {
+    // Caso real: Gótico romántico 6 likes (Gótico 9), Angura kei 7 (Visual Kei 7),
+    // Punk clásico 5 (Punk 12 en total).
+    const r = ordenarPorCultura([
+        { subcultura_id: 34, cultura_id: 5, likes: 7, likes_cultura: 7, ultimo: '2026-12-09' },
+        { subcultura_id: 2, cultura_id: 1, likes: 6, likes_cultura: 9, ultimo: '2026-12-08' },
+        { subcultura_id: 19, cultura_id: 3, likes: 5, likes_cultura: 12, ultimo: '2026-12-07' }
+    ]);
+    assert.deepEqual(r.map((x) => x.cultura_id), [3, 1, 5]);
 });
 
 test('actualizarPreferencias: reemplaza el formulario con las subculturas más likeadas', async () => {

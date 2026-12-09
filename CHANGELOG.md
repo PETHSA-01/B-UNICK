@@ -6,6 +6,14 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Corregido — Orden de las preferencias por cultura
+
+- Las 3 subculturas preferidas se ordenan por los likes totales de su
+  cultura: si Punk suma más likes que Gótico, la subcultura de Punk va
+  primero aunque esa subcultura en sí tenga menos likes. Antes se ordenaban
+  por los likes de cada subcultura, lo que no coincidía con la mezcla por
+  cultura del inicio.
+
 ### Cambiado — Preferencias que se actualizan con los likes (RQFN84)
 
 - Cada like o "quitar like" recalcula las 3 subculturas con más likes de la

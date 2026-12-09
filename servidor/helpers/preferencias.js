@@ -40,20 +40,38 @@ async function leerPreferencias(db, usuarioId) {
     return filas.map((f) => ({ subcultura_id: Number(f.subcultura_id), cultura_id: Number(f.cultura_id) }));
 }
 
-// Las 3 subculturas que más se repiten entre los videos que le gustaron. En
-// empate gana la del like más reciente.
+// Las 3 subculturas que más se repiten entre los videos que le gustaron (en
+// empate gana la del like más reciente), ordenadas por su CULTURA: primero la
+// subcultura de la cultura con más likes en total, aunque la subcultura en sí
+// tenga menos likes que otra. El inicio mezcla por cultura, así que la cultura
+// con más likes es la que debe ir primero.
 async function subculturasMasLikeadas(db, usuarioId) {
     const [filas] = await db.execute(
-        `SELECT v.subcultura_id, v.cultura_id, COUNT(*) AS likes, MAX(lv.fecha) AS ultimo
+        `SELECT v.subcultura_id, v.cultura_id, COUNT(*) AS likes, MAX(lv.fecha) AS ultimo,
+                (SELECT COUNT(*) FROM likes_video l2
+                 JOIN videos v2 ON v2.id = l2.video_id
+                 WHERE l2.usuario_id = ? AND v2.cultura_id = v.cultura_id) AS likes_cultura
          FROM likes_video lv
          JOIN videos v ON v.id = lv.video_id
          WHERE lv.usuario_id = ?
          GROUP BY v.subcultura_id, v.cultura_id
          ORDER BY likes DESC, ultimo DESC, v.subcultura_id ASC
          LIMIT ${MAX_PREFERENCIAS}`,
-        [usuarioId]
+        [usuarioId, usuarioId]
     );
-    return filas.map((f) => ({ subcultura_id: Number(f.subcultura_id), cultura_id: Number(f.cultura_id) }));
+    return ordenarPorCultura(filas);
+}
+
+// Ordena las subculturas elegidas por los likes totales de su cultura; en
+// empate, por los likes de la subcultura y luego por el like más reciente.
+function ordenarPorCultura(filas) {
+    const fecha = (f) => new Date(f.ultimo || 0).getTime();
+    return filas
+        .slice()
+        .sort((a, b) => (Number(b.likes_cultura) || 0) - (Number(a.likes_cultura) || 0)
+            || (Number(b.likes) || 0) - (Number(a.likes) || 0)
+            || fecha(b) - fecha(a))
+        .map((f) => ({ subcultura_id: Number(f.subcultura_id), cultura_id: Number(f.cultura_id) }));
 }
 
 // Recalcula y guarda las preferencias. No escribe nada si todavía no llenó el
@@ -232,6 +250,7 @@ module.exports = {
     mezclarPorPreferencias,
     MAX_PREFERENCIAS,
     combinarPreferencias,
+    ordenarPorCultura,
     actualizarPreferencias,
     obtenerPreferencias
 };
