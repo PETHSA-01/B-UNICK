@@ -448,6 +448,9 @@ export const Maquillajes = () => {
 
   const [categoria, setCategoria] = useState('Todos')
   const [orden, setOrden] = useState('semejanza')
+  // Semilla de la mezcla por preferencias: una por visita al inicio, así el
+  // orden revuelto no cambia mientras se hace scroll, pero sí al volver.
+  const [semilla] = useState(() => String(Math.floor(Math.random() * 1e9)))
   const [filtros, setFiltros] = useState({})
   const [misCaracteristicas, setMisCaracteristicas] = useState(() => misRecuerdoAutenticado(isAuthenticated))
   const [q, setQ] = useState('')
@@ -538,7 +541,7 @@ export const Maquillajes = () => {
   // Carga inicial / reset del feed cuando cambia cualquier filtro
   // -------------------------------------------------------------------
   useEffect(() => {
-    const params = { pagina: 1, limite: LIMITE, orden }
+    const params = { pagina: 1, limite: LIMITE, orden, semilla }
     if (categoria !== 'Todos') params.categoria = categoria
     if (culturaId) params.cultura = culturaId
     if (subculturaId) params.subcultura = subculturaId
@@ -591,7 +594,7 @@ export const Maquillajes = () => {
           setCargando(false)
         }
       })
-  }, [categoria, orden, filtros, misCaracteristicas, q, culturaId, subculturaId, intento])
+  }, [categoria, orden, filtros, misCaracteristicas, q, culturaId, subculturaId, intento, semilla])
 
   // -------------------------------------------------------------------
   // Scroll infinito (+30 cuando se acerca a la penúltima fila, RQFN82)
@@ -602,7 +605,7 @@ export const Maquillajes = () => {
     cargandoRef.current = true
     setCargando(true)
     const siguiente = paginaRef.current + 1
-    const params = { pagina: siguiente, limite: LIMITE, orden }
+    const params = { pagina: siguiente, limite: LIMITE, orden, semilla }
     if (categoria !== 'Todos') params.categoria = categoria
     if (culturaId) params.cultura = culturaId
     if (subculturaId) params.subcultura = subculturaId
@@ -645,7 +648,7 @@ export const Maquillajes = () => {
           setCargando(false)
         }
       })
-  }, [categoria, orden, filtros, misCaracteristicas, q, culturaId, subculturaId, haMas])
+  }, [categoria, orden, filtros, misCaracteristicas, q, culturaId, subculturaId, haMas, semilla])
 
   useEffect(() => {
     const el = sentinelRef.current

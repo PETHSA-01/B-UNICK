@@ -3,7 +3,7 @@ const { verificarToken } = require('../helpers/jwt');
 const { armarVideo, calcularSemejanza } = require('../helpers/videos');
 const { resolverFotoPerfil } = require('../helpers/imagenes');
 const { moderarContenido } = require('../helpers/sightengine');
-const { obtenerPreferencias, actualizarPreferencias } = require('../helpers/preferencias');
+const { obtenerPreferencias, actualizarPreferencias, mezclarPorPreferencias } = require('../helpers/preferencias');
 const verificarAcceso = require('../middleware/verificarToken');
 
 const router = express.Router();
@@ -321,8 +321,9 @@ router.get('/videos', async (req, res) => {
     // que se recalculan con cada like (helpers/preferencias.js).
     let boostSQL = '';
     let boostParams = [];
+    let preferencias = null;
     if (sesion) {
-        const preferencias = await obtenerPreferencias(pool, sesion.id);
+        preferencias = await obtenerPreferencias(pool, sesion.id);
         // Orden por posición: primero la subcultura favorita nº 1, luego la 2 y
         // la 3; después el resto de videos de sus culturas favoritas (en el
         // mismo orden) y al final todo lo demás. FIND_IN_SET da la posición
@@ -375,6 +376,9 @@ router.get('/videos', async (req, res) => {
         let sinCoincidencia = false;
         let selectSQL = `SELECT ${COLUMNAS_VIDEO} ${JOINS_VIDEO} ${whereTexto} ${ordenFULL}`;
         let selectParams = params.slice();
+        // Envolvente sobre la que se arma la mezcla por preferencias.
+        let whereMezcla = whereTexto;
+        let paramsMezcla = paramsWhere;
         if (activarMios && total === 0 && cantCondicionesMios > 0) {
             // Quita SOLO las condiciones de "Mis características" (son siempre
             // las últimas: 6 condiciones), conservando tab/cultura/q/manuales.
@@ -410,6 +414,8 @@ router.get('/videos', async (req, res) => {
                 sinCoincidencia = true;
                 selectSQL = `SELECT ${COLUMNAS_VIDEO} ${JOINS_VIDEO} ${baseWhere} ${ordenFULL}`;
                 selectParams = [...paramsSinMios, ...boostParams];
+                whereMezcla = baseWhere;
+                paramsMezcla = paramsSinMios;
             } else {
                 // Hay coincidencias: cada video va al apartado del rasgo de mayor
                 // prioridad que calza (todos → piel → ojos → rostro → labios → nariz).
@@ -440,10 +446,30 @@ router.get('/videos', async (req, res) => {
         // LIMIT/OFFSET inline (enteros ya validados): mysql2 envía los números
         // JS como MYSQL_TYPE_DOUBLE y MySQL 8.0.22+ lo rechaza en LIMIT con
         // ER_WRONG_ARGUMENTS (1210); MariaDB lo toleraba. Ver AGENTS.md §13.
-        const [rows] = await pool.execute(
-            `${selectSQL} LIMIT ${limite} OFFSET ${offset}`,
-            selectParams
-        );
+        // Mezcla del inicio (orden por defecto, con sesión y preferencias): se
+        // trae la envolvente completa en su orden normal, se revuelve por
+        // bloques de 60 en helpers/preferencias.js y se corta la página. La
+        // semilla la manda el cliente una vez por visita, así que paginar no
+        // cambia el orden ya mostrado. En el modo por apartados de
+        // coincidencia física no se mezcla: ahí mandan los apartados.
+        const mezclar = preferenciasPrimero && !coincidenciaParcial
+            && preferencias && preferencias.subculturas.length > 0;
+        let rows;
+        if (mezclar) {
+            const [todas] = await pool.execute(
+                `SELECT ${COLUMNAS_VIDEO} ${JOINS_VIDEO} ${whereMezcla} ORDER BY ${ordenBase}`,
+                paramsMezcla
+            );
+            const hoy = new Date();
+            const semillaPorDefecto = `${sesion.id}-${hoy.getFullYear()}-${hoy.getMonth() + 1}-${hoy.getDate()}`;
+            const semilla = String(req.query.semilla || '').slice(0, 40) || semillaPorDefecto;
+            rows = mezclarPorPreferencias(todas, preferencias, semilla).slice(offset, offset + limite);
+        } else {
+            [rows] = await pool.execute(
+                `${selectSQL} LIMIT ${limite} OFFSET ${offset}`,
+                selectParams
+            );
+        }
 
         const videos = rows.map((fila) => {
             const video = armarVideo(fila);
