@@ -20,6 +20,26 @@ const { urlFotogramaVideo } = require('./cloudinary');
 
 const UMBRAL_CONTENIDO = 0.15;
 
+// Desviaciones del 15% general, aprobadas tras revisar falsos positivos con
+// videos reales de maquillaje (revisión 2026-12, video eiko_gyaru: rechazado
+// por "nudity, contenido ofensivo" sin desnudez ni gestos ofensivos):
+// - `offensive` (gestos y símbolos ofensivos) se activaba con manos abiertas
+//   y uñas largas, habituales en estos estilos. Se rechaza a partir del 50%.
+// - `nudity.mildly_suggestive` ("levemente sugerente": hombros descubiertos,
+//   vestido corto, escote ligero) no es desnudez y no se cuenta. Se siguen
+//   rechazando con más del 15% todas las demás categorías de desnudez
+//   (actividad sexual, desnudos, erótico, sugerente y muy sugerente).
+const UMBRALES_POR_CATEGORIA = {
+    offensive: 0.5
+};
+const RUTAS_NO_CONTABILIZADAS = new Set(['nudity.mildly_suggestive']);
+
+// Umbral que aplica a una ruta ("offensive", "offensive.prob", "nudity.erotica"…).
+function umbralDeRuta(ruta) {
+    const modelo = ruta.split('.')[0];
+    return UMBRALES_POR_CATEGORIA[ruta] ?? UMBRALES_POR_CATEGORIA[modelo] ?? UMBRAL_CONTENIDO;
+}
+
 const URL_IMAGEN = 'https://api.sightengine.com/1.0/check.json';
 
 // Categorías que exigen RQFN60/66: desnudez, violencia, ofensivo, arma, gore,
@@ -111,7 +131,8 @@ function motivosDeResultado(resultado) {
     }
     const motivos = new Set();
     for (const { ruta, valor } of salida) {
-        if (valor > UMBRAL_CONTENIDO) motivos.add(etiquetaDeRuta(ruta));
+        if (RUTAS_NO_CONTABILIZADAS.has(ruta)) continue;
+        if (valor > umbralDeRuta(ruta)) motivos.add(etiquetaDeRuta(ruta));
     }
     return [...motivos];
 }
@@ -291,6 +312,9 @@ async function probarModelos(urlImagen = 'https://res.cloudinary.com/demo/image/
 
 module.exports = {
     UMBRAL_CONTENIDO,
+    UMBRALES_POR_CATEGORIA,
+    RUTAS_NO_CONTABILIZADAS,
+    umbralDeRuta,
     MODELOS_POR_DEFECTO,
     FOTOGRAMAS_VIDEO,
     modelos,

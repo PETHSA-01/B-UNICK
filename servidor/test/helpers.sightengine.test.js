@@ -11,7 +11,8 @@ const {
     FOTOGRAMAS_VIDEO,
     modelos,
     fotogramasVideo,
-    motivosDeResultado
+    motivosDeResultado,
+    umbralDeRuta
 } = require('../helpers/sightengine');
 
 test('UMBRAL_CONTENIDO es 0.15 (mas del 15% rechaza)', () => {
@@ -23,7 +24,41 @@ test('motivosDeResultado: detecta modelos numericos directos sobre el umbral', (
     assert.deepEqual(motivosDeResultado({ violence: 0.9 }), ['violencia']);
     assert.deepEqual(motivosDeResultado({ alcohol: 0.16 }), ['alcohol']);
     assert.deepEqual(motivosDeResultado({ 'self-harm': 0.3 }), ['autolesión']);
-    assert.deepEqual(motivosDeResultado({ offensive: 0.25 }), ['contenido ofensivo']);
+    assert.deepEqual(motivosDeResultado({ offensive: 0.6 }), ['contenido ofensivo']);
+});
+
+// Revisión 2026-12 (falso positivo con el video eiko_gyaru): "ofensivo" se
+// rechaza a partir del 50% y "levemente sugerente" no cuenta como desnudez.
+test('motivosDeResultado: ofensivo usa umbral de 50%, no de 15%', () => {
+    assert.deepEqual(motivosDeResultado({ offensive: 0.25 }), []);
+    assert.deepEqual(motivosDeResultado({ offensive: 0.5 }), []);
+    assert.deepEqual(motivosDeResultado({ offensive: 0.51 }), ['contenido ofensivo']);
+    assert.deepEqual(motivosDeResultado({ offensive: { prob: 0.21 } }), []);
+    assert.deepEqual(motivosDeResultado({ offensive: { prob: 0.7 } }), ['contenido ofensivo']);
+});
+
+test('motivosDeResultado: levemente sugerente no rechaza; el resto de desnudez sigue en 15%', () => {
+    assert.deepEqual(motivosDeResultado({ nudity: { mildly_suggestive: 0.95 } }), []);
+    assert.deepEqual(motivosDeResultado({ nudity: { very_suggestive: 0.2 } }), ['contenido muy sugerente']);
+    assert.deepEqual(motivosDeResultado({ nudity: { suggestive: 0.16 } }), ['contenido sexualmente sugerente']);
+    assert.deepEqual(motivosDeResultado({ nudity: { erotica: 0.16 } }), ['contenido erótico']);
+});
+
+test('motivosDeResultado: caso real eiko_gyaru (hombros, vestido corto, manos) se aprueba', () => {
+    const fotograma = {
+        nudity: { sexual_activity: 0.01, sexual_display: 0.01, erotica: 0.02, very_suggestive: 0.04,
+            suggestive: 0.09, mildly_suggestive: 0.62, suggestive_classes: { cleavage: 0.3 }, none: 0.3 },
+        offensive: { prob: 0.21 },
+        weapon: 0.01
+    };
+    assert.deepEqual(motivosDeResultado(fotograma), []);
+});
+
+test('umbralDeRuta: 15% general y 50% para ofensivo', () => {
+    assert.equal(umbralDeRuta('weapon'), 0.15);
+    assert.equal(umbralDeRuta('nudity.erotica'), 0.15);
+    assert.equal(umbralDeRuta('offensive'), 0.5);
+    assert.equal(umbralDeRuta('offensive.prob'), 0.5);
 });
 
 test('motivosDeResultado: exactamente 0.15 no rechaza (debe superarlo)', () => {
