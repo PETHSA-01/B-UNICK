@@ -3,3 +3,7 @@ RESPONSE
 
 # Videos rechazados por Sightengine al importar (local)
 servidor/scripts/.importar-rechazados.json
+# Aprobados, listado de enlaces e INSERT generados al importar (local)
+servidor/scripts/.importar-aprobados.json
+servidor/scripts/listado-importados.csv
+servidor/scripts/insertar-importados.sql

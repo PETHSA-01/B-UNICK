@@ -6,6 +6,17 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Agregado — Listado de enlaces al importar videos locales
+
+- `videos:importar` escribe `servidor/scripts/listado-importados.csv` con el
+  enlace de Cloudinary de cada video, su carpeta, proporción y resultado de la
+  moderación.
+- `--solo-subir`: sube y modera sin tocar la base y genera
+  `insertar-importados.sql` con los INSERT de los videos aprobados, que buscan
+  cultura, subestilo y dueño por nombre (sirve para la base de producción).
+- Los videos aprobados se recuerdan para no volver a moderarlos.
+- `--salida <carpeta>` elige dónde se escriben los archivos.
+
 ### Cambiado — Reglas de moderación (falso positivo con videos de maquillaje)
 
 - `offensive` se rechaza a partir del 50% (antes 15%): se activaba con manos
