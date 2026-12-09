@@ -17,9 +17,13 @@ versionado es [SemVer](https://semver.org/lang/es/).
   en el 3 dos más, y así hasta acabar los videos de sus preferidas (primero
   entran las de sus culturas favoritas). Lo que sobra sigue en el orden normal.
   La mezcla cambia en cada visita al inicio y se mantiene mientras se hace
-  scroll.
+  scroll. Dentro de cada bloque los videos salen en tandas de 1 a 5 de una
+  misma subcultura (número al azar), sin pasar del final de la página de 30.
+- El detalle de video deslizable pide los 30 videos siguientes cuando quedan
+  3 por delante, con los mismos filtros y la misma mezcla del inicio.
 - Al cerrar el detalle de un video, el inicio se vuelve a mostrar desde arriba
-  con el feed recalculado.
+  con el feed recalculado (al montar el inicio, al cerrar el detalle y tras la
+  primera carga del feed).
 
 ### Agregado — Aviso de conversación eliminada (RQFN141)
 

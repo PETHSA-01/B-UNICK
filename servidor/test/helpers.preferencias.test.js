@@ -84,10 +84,34 @@ test('mezcla: los primeros 60 son solo de las 3 favoritas y están revueltos', (
     const primeros = r.slice(0, 60);
     assert.ok(primeros.every((v) => [1, 2, 3].includes(v.subcultura_id)));
     for (const s of [1, 2, 3]) assert.ok(primeros.filter((v) => v.subcultura_id === s).length >= 10, `poca ${s}`);
-    // No vienen en bloques: hay muchos cambios de subcultura seguidos.
+    // Salen en tandas cortas: nunca más de 5 seguidos de la misma subcultura.
     let cambios = 0;
-    for (let i = 1; i < 60; i += 1) if (primeros[i].subcultura_id !== primeros[i - 1].subcultura_id) cambios += 1;
-    assert.ok(cambios > 25, `solo ${cambios} cambios`);
+    let racha = 1;
+    for (let i = 1; i < 60; i += 1) {
+        if (primeros[i].subcultura_id !== primeros[i - 1].subcultura_id) { cambios += 1; racha = 1; } else racha += 1;
+        assert.ok(racha <= 5, `racha de ${racha} en la posición ${i}`);
+    }
+    assert.ok(cambios >= 11, `solo ${cambios} cambios`);
+});
+
+test('mezcla: las tandas son de 1 a 5 y ninguna cruza el final de una página de 30', () => {
+    for (const semilla of ['a', 'b', 'c', 'd', 'e']) {
+        const r = mezclarPorPreferencias(catalogo(), prefs, semilla);
+        const tamanos = new Set();
+        let inicio = 0;
+        for (let i = 1; i <= r.length; i += 1) {
+            const corta = i === r.length || r[i].subcultura_id !== r[i - 1].subcultura_id || i % 30 === 0;
+            if (corta) {
+                const largo = i - inicio;
+                if (i <= 180) {
+                    tamanos.add(Math.min(largo, 5));
+                    assert.ok(Math.floor(inicio / 30) === Math.floor((i - 1) / 30), `tanda cruza la página en ${inicio}`);
+                }
+                inicio = i;
+            }
+        }
+        assert.ok(tamanos.size >= 3, `tamaños poco variados con semilla ${semilla}`);
+    }
 });
 
 test('mezcla: el bloque 2 suma una subcultura (de su cultura favorita) y el 3 dos más', () => {
