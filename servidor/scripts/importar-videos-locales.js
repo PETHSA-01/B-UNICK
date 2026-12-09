@@ -24,6 +24,8 @@
 // Uso (desde servidor/, con el .env apuntando a la base que quieras llenar):
 //   node scripts/importar-videos-locales.js --base <ruta> <Cultura/Subestilo> [...]
 //       Solo muestra qué haría (simulación). No sube ni escribe nada.
+//   node scripts/importar-videos-locales.js --base <ruta> --todas
+//       Igual, con todas las carpetas Cultura/Subestilo que haya en <base>.
 //   ... --ejecutar
 //       Sube, modera e inserta.
 //   ... --usuario <id|nombre_usuario>
@@ -55,11 +57,19 @@ function normalizar(texto) {
         .replace(/[^a-z0-9]/g, '');
 }
 
-// "yaru.samaa_7636194718690331917.mp4" -> { uploader: 'yaru.samaa', idOriginal: '7636…' }
+// Origen del archivo según el nombre que dejan los comandos de descarga:
+//   TikTok     uploader_7636194718690331917.mp4   (id numérico largo)
+//   Instagram  uploader_DgcnyRxyP2A.mp4           (código de 11 caracteres)
+//   Pinterest  pinterest_349310514873408940[_…].mp4 (gallery-dl)
 function datosDelNombre(archivo) {
     const base = path.basename(archivo, path.extname(archivo));
-    const m = base.match(/^(.*)_([A-Za-z0-9_-]+)$/);
-    return m ? { uploader: m[1], idOriginal: m[2] } : { uploader: base, idOriginal: '' };
+    const pin = base.match(/^pinterest_(\d+)/i);
+    if (pin) return { red: 'Pinterest', uploader: null, idOriginal: pin[1] };
+    const tiktok = base.match(/^(.*)_(\d{15,})$/);
+    if (tiktok) return { red: 'TikTok', uploader: tiktok[1], idOriginal: tiktok[2] };
+    const insta = base.match(/^(.*)_([A-Za-z0-9_-]{11})$/);
+    if (insta) return { red: 'Instagram', uploader: insta[1], idOriginal: insta[2] };
+    return { red: null, uploader: base, idOriginal: '' };
 }
 
 // Proporción permitida más cercana al ancho/alto real del video.
@@ -70,10 +80,23 @@ function proporcionMasCercana(ancho, alto) {
 }
 
 function descripcionConCredito(rutaArchivo) {
-    const { uploader } = datosDelNombre(rutaArchivo);
-    const lower = rutaArchivo.toLowerCase();
-    const red = lower.includes('instagram') ? 'Instagram' : 'TikTok';
-    return `Video de prueba. Créditos: @${uploader} (${red}).`;
+    const { red, uploader, idOriginal } = datosDelNombre(rutaArchivo);
+    if (red === 'Pinterest') return `Video de prueba. Créditos: Pinterest (pin ${idOriginal}).`;
+    if (red) return `Video de prueba. Créditos: @${uploader} (${red}).`;
+    return `Video de prueba. Créditos: ${uploader}.`;
+}
+
+// Todas las carpetas <Cultura>/<Subestilo> que hay bajo <base> (para --todas).
+function todasLasCarpetas(base) {
+    const salida = [];
+    for (const cultura of fs.readdirSync(base).sort()) {
+        const dirCultura = path.join(base, cultura);
+        if (!fs.statSync(dirCultura).isDirectory()) continue;
+        for (const sub of fs.readdirSync(dirCultura).sort()) {
+            if (fs.statSync(path.join(dirCultura, sub)).isDirectory()) salida.push(`${cultura}/${sub}`);
+        }
+    }
+    return salida;
 }
 
 // Recorre <base>/<Cultura>/<Subestilo> y devuelve los archivos encontrados.
@@ -310,6 +333,7 @@ function leerArgumentos(argv) {
         const a = argv[i];
         if (a === '--ejecutar') args.ejecutar = true;
         else if (a === '--limpiar') args.limpiar = true;
+        else if (a === '--todas') args.todas = true;
         else if (a === '--base') args.base = argv[++i];
         else if (a === '--usuario') args.usuario = argv[++i];
         else args.carpetas.push(a);
@@ -330,8 +354,9 @@ async function main() {
             await limpiar(args, { conexion });
             return;
         }
+        if (args.base && args.todas) args.carpetas = todasLasCarpetas(args.base);
         if (!args.base || args.carpetas.length === 0) {
-            console.error('Uso: node scripts/importar-videos-locales.js --base <ruta> <Cultura/Subestilo> [...] [--ejecutar] [--usuario <id>]');
+            console.error('Uso: node scripts/importar-videos-locales.js --base <ruta> (<Cultura/Subestilo> [...] | --todas) [--ejecutar] [--usuario <id>]');
             process.exitCode = 1;
             return;
         }
@@ -350,4 +375,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { normalizar, datosDelNombre, proporcionMasCercana, resolverEstilo, listarArchivos, importar, limpiar, leerArgumentos };
+module.exports = { todasLasCarpetas, normalizar, datosDelNombre, descripcionConCredito, proporcionMasCercana, resolverEstilo, listarArchivos, importar, limpiar, leerArgumentos };
