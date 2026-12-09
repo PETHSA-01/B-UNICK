@@ -12,8 +12,12 @@ versionado es [SemVer](https://semver.org/lang/es/).
   usuaria y las guarda en `usuario_preferencias`, en orden. Lo elegido en el
   formulario del primer ingreso es solo el valor inicial y completa los
   lugares que falten. Al iniciar sesión también se ponen al día.
-- El inicio ordena por esa lista: primero la subcultura favorita nº 1, luego
-  la 2 y la 3, después el resto de sus culturas favoritas y al final lo demás.
+- El inicio mezcla por bloques de 60: los primeros 60 videos salen revueltos
+  entre sus 3 subculturas preferidas; en el bloque 2 entra una subcultura más,
+  en el 3 dos más, y así hasta acabar los videos de sus preferidas (primero
+  entran las de sus culturas favoritas). Lo que sobra sigue en el orden normal.
+  La mezcla cambia en cada visita al inicio y se mantiene mientras se hace
+  scroll.
 - Al cerrar el detalle de un video, el inicio se vuelve a mostrar desde arriba
   con el feed recalculado.
 
