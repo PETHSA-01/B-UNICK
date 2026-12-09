@@ -8,6 +8,7 @@ const {
     MINIMO_VISTAS_AUTOELIMINAR,
     PORCENTAJE_DENUNCIAS_AUTOELIMINAR,
     debeAutoeliminarse,
+    mensajeConversacionEliminada,
     armarConversacion
 } = require('../helpers/conversaciones');
 const { FOTO_PERFIL_DEFECTO } = require('../helpers/imagenes');
@@ -82,4 +83,18 @@ test('armarConversacion: detalle incluye galeria y cantidadDenuncias', () => {
 
 test('armarConversacion: null con fila nula', () => {
     assert.equal(armarConversacion(null), null);
+});
+
+test('mensajeConversacionEliminada: nombra la conversación y el umbral', () => {
+    const m = mensajeConversacionEliminada('Mi delineado gráfico');
+    assert.match(m, /^Tu conversación «Mi delineado gráfico» fue eliminada/);
+    assert.match(m, /45%/);
+    assert.ok(m.length <= 255);
+});
+
+test('mensajeConversacionEliminada: recorta títulos largos y tolera vacíos', () => {
+    const m = mensajeConversacionEliminada('x'.repeat(80));
+    assert.ok(m.includes(`«${'x'.repeat(60)}...»`));
+    assert.ok(m.length <= 255);
+    assert.match(mensajeConversacionEliminada(''), /^Tu conversación fue eliminada/);
 });

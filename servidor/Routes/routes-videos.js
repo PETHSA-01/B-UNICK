@@ -3,6 +3,7 @@ const { verificarToken } = require('../helpers/jwt');
 const { armarVideo, calcularSemejanza } = require('../helpers/videos');
 const { resolverFotoPerfil } = require('../helpers/imagenes');
 const { moderarContenido } = require('../helpers/sightengine');
+const { obtenerPreferencias, actualizarPreferencias } = require('../helpers/preferencias');
 const verificarAcceso = require('../middleware/verificarToken');
 
 const router = express.Router();
@@ -72,58 +73,6 @@ function rangoDeEdad(edad) {
     if (e <= 24) return '18-24';
     if (e <= 30) return '25-30';
     return '31+';
-}
-
-// Preferencias del usuario (RQFN84): las 3 culturas y los 3 subestilos a los
-// que más les ha dado like. Devuelve los ids para un ORDER BY de boost.
-async function obtenerPreferencias(pool, userId) {
-    const [culturas] = await pool.execute(
-        `SELECT v.cultura_id AS id, COUNT(*) AS n
-         FROM likes_video lv
-         JOIN videos v ON v.id = lv.video_id
-         WHERE lv.usuario_id = ?
-         GROUP BY v.cultura_id
-         ORDER BY n DESC, v.cultura_id ASC
-         LIMIT 3`,
-        [userId]
-    );
-    const [subculturas] = await pool.execute(
-        `SELECT v.subcultura_id AS id, COUNT(*) AS n
-         FROM likes_video lv
-         JOIN videos v ON v.id = lv.video_id
-         WHERE lv.usuario_id = ?
-         GROUP BY v.subcultura_id
-         ORDER BY n DESC, v.subcultura_id ASC
-         LIMIT 3`,
-        [userId]
-    );
-    const preferencias = {
-        culturas: culturas.map((r) => Number(r.id)),
-        subculturas: subculturas.map((r) => Number(r.id))
-    };
-
-    // Revisión 2026-12: con pocos o ningún like el feed no cambiaba, aunque la
-    // usuaria ya hubiera elegido sus culturas en el formulario de preferencias
-    // (RQFN11-13). Los huecos hasta 3 se completan con esas elecciones; los
-    // likes siguen mandando porque van primero.
-    if (preferencias.culturas.length < 3 || preferencias.subculturas.length < 3) {
-        const [declaradas] = await pool.execute(
-            `SELECT cultura_id, subcultura_id FROM usuario_preferencias
-             WHERE usuario_id = ? ORDER BY id ASC`,
-            [userId]
-        );
-        for (const fila of declaradas) {
-            const c = Number(fila.cultura_id);
-            const s = Number(fila.subcultura_id);
-            if (c && preferencias.culturas.length < 3 && !preferencias.culturas.includes(c)) {
-                preferencias.culturas.push(c);
-            }
-            if (s && preferencias.subculturas.length < 3 && !preferencias.subculturas.includes(s)) {
-                preferencias.subculturas.push(s);
-            }
-        }
-    }
-    return preferencias;
 }
 
 // Aviso de baja de semejanza (RQFN71 y RQFN72): notifica al dueño cuando su
@@ -368,19 +317,24 @@ router.get('/videos', async (req, res) => {
             break;
     }
 
-    // Boost por preferencias del usuario (RQFN84): solo aplica si ya hay likes.
+    // Boost por preferencias del usuario (RQFN84): sus 3 subculturas guardadas,
+    // que se recalculan con cada like (helpers/preferencias.js).
     let boostSQL = '';
     let boostParams = [];
     if (sesion) {
         const preferencias = await obtenerPreferencias(pool, sesion.id);
+        // Orden por posición: primero la subcultura favorita nº 1, luego la 2 y
+        // la 3; después el resto de videos de sus culturas favoritas (en el
+        // mismo orden) y al final todo lo demás. FIND_IN_SET da la posición
+        // (1..3) o 0 si no está; el 0 se manda al final con 99.
         const partesBoost = [];
-        if (preferencias.culturas.length > 0) {
-            partesBoost.push('CASE WHEN FIND_IN_SET(v.cultura_id, ?) > 0 THEN 0 ELSE 1 END ASC');
-            boostParams.push(preferencias.culturas.join(','));
-        }
         if (preferencias.subculturas.length > 0) {
-            partesBoost.push('CASE WHEN FIND_IN_SET(v.subcultura_id, ?) > 0 THEN 0 ELSE 1 END ASC');
+            partesBoost.push('COALESCE(NULLIF(FIND_IN_SET(v.subcultura_id, ?), 0), 99) ASC');
             boostParams.push(preferencias.subculturas.join(','));
+        }
+        if (preferencias.culturas.length > 0) {
+            partesBoost.push('COALESCE(NULLIF(FIND_IN_SET(v.cultura_id, ?), 0), 99) ASC');
+            boostParams.push(preferencias.culturas.join(','));
         }
         if (partesBoost.length > 0) {
             boostSQL = partesBoost.join(', ');
@@ -719,6 +673,16 @@ router.get('/videos/:id', async (req, res) => {
     }
 });
 
+// Tras cada like o "quitar like" se recalculan las 3 subculturas preferidas
+// (RQFN84). Un fallo aquí nunca debe tumbar el like.
+async function recalcularPreferencias(pool, userId) {
+    try {
+        await actualizarPreferencias(pool, userId);
+    } catch (error) {
+        console.error('Error actualizando preferencias por likes:', error.message);
+    }
+}
+
 router.post('/videos/:id/like', verificarAcceso, async (req, res) => {
     const pool = req.pool;
     const userId = req.user.id;
@@ -749,6 +713,7 @@ router.post('/videos/:id/like', verificarAcceso, async (req, res) => {
                 'UPDATE videos SET cantidad_likes = GREATEST(cantidad_likes - 1, 0) WHERE id = ?',
                 [id]
             );
+            await recalcularPreferencias(pool, userId);
             return res.json({
                 success: true,
                 like: false,
@@ -782,6 +747,7 @@ router.post('/videos/:id/like', verificarAcceso, async (req, res) => {
             );
         }
 
+        await recalcularPreferencias(pool, userId);
         res.json({ success: true, like: true, cantidadLikes: totalActual + 1 });
     } catch (error) {
         console.error('Error en POST /videos/:id/like:', error.message);

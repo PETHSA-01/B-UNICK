@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useAuth } from '../../context/AuthContext'
 import { Notificaciones } from '../elementos_pequeños/Notificaciones'
@@ -9,6 +9,16 @@ export const Inicio = () => {
   const { isAuthenticated, user, refreshUser } = useAuth()
   const notificationsRef = useRef(null)
   const [cerradoPreferencias, setCerradoPreferencias] = useState(false)
+
+  // Cada vez que se entra al inicio (también al cerrar el detalle de un video)
+  // se muestra desde arriba: el feed se vuelve a pedir con las 3 subculturas
+  // preferidas recién calculadas y sus videos van primero. La restauración de
+  // scroll del navegador queda en "manual" para que, al volver atrás, no
+  // salte a la posición donde estaba la tarjeta.
+  useLayoutEffect(() => {
+    if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual'
+    window.scrollTo(0, 0)
+  }, [])
 
   useEffect(() => {
     // Si la sesión cambió y ahora hay un usuario, permitir que el formulario

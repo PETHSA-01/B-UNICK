@@ -28,7 +28,7 @@ async function principal() {
     const urlVideo = argumentos[1] || VIDEO_DEMO;
 
     console.log('Modelos configurados (SIGHTENGINE_MODELOS):', modelos().join(', '));
-    console.log('Umbral de rechazo: 15% por categoría (ofensivo: 50%; "levemente sugerente" no cuenta)');
+    console.log('Umbral de rechazo: 15% por categoría');
 
     console.log('\n— Modelos incluidos en tu plan —');
     const reporte = await probarModelos(urlImagen);

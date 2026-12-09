@@ -6,28 +6,23 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
-### Agregado — Listado de enlaces al importar videos locales
+### Cambiado — Preferencias que se actualizan con los likes (RQFN84)
 
-- `videos:importar` escribe `servidor/scripts/listado-importados.csv` con el
-  enlace de Cloudinary de cada video, su carpeta, proporción y resultado de la
-  moderación.
-- `--solo-subir`: sube y modera sin tocar la base y genera
-  `insertar-importados.sql` con los INSERT de los videos aprobados, que buscan
-  cultura, subestilo y dueño por nombre (sirve para la base de producción).
-- Los videos aprobados se recuerdan para no volver a moderarlos.
-- `--salida <carpeta>` elige dónde se escriben los archivos.
+- Cada like o "quitar like" recalcula las 3 subculturas con más likes de la
+  usuaria y las guarda en `usuario_preferencias`, en orden. Lo elegido en el
+  formulario del primer ingreso es solo el valor inicial y completa los
+  lugares que falten. Al iniciar sesión también se ponen al día.
+- El inicio ordena por esa lista: primero la subcultura favorita nº 1, luego
+  la 2 y la 3, después el resto de sus culturas favoritas y al final lo demás.
+- Al cerrar el detalle de un video, el inicio se vuelve a mostrar desde arriba
+  con el feed recalculado.
 
-### Cambiado — Reglas de moderación (falso positivo con videos de maquillaje)
+### Agregado — Aviso de conversación eliminada (RQFN141)
 
-- `offensive` se rechaza a partir del 50% (antes 15%): se activaba con manos
-  abiertas y uñas largas, comunes en estos estilos.
-- `nudity.mildly_suggestive` ("levemente sugerente": hombros descubiertos,
-  vestido corto) ya no cuenta como desnudez. Las demás categorías de desnudez y
-  el resto de modelos siguen en 15%.
-- Los motivos nombran "contenido muy/levemente sugerente" en lugar de "nudity".
-- `videos:importar` recuerda los videos rechazados y no los vuelve a moderar
-  (`--reintentar-rechazados` para forzarlo).
-- Desviación del DER documentada en AGENTS.md §11.
+- Cuando una conversación se auto-elimina por denuncias (más del 45% de sus
+  vistas, a partir de 20 vistas), su autora recibe la notificación
+  `conversacion_eliminada` con el título y el motivo, y un botón para ir al
+  foro.
 
 ### Cambiado — Gráficas de vistas y likes más claras
 

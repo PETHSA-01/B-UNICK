@@ -5,6 +5,7 @@ const { firmarToken, verificarToken } = require('../helpers/jwt');
 const { enviarCorreo, describirErrorCorreo, escaparHtml } = require('../helpers/correo');
 const verificarAcceso = require('../middleware/verificarToken');
 const { resolverFotoPerfil } = require('../helpers/imagenes');
+const { actualizarPreferencias } = require('../helpers/preferencias');
 const { limitadorLogin, limitadorCorreo, limitadorRegistro } = require('../middleware/limitadores');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -485,6 +486,15 @@ router.post('/login', limitadorLogin, async (req, res) => {
             'SELECT id FROM usuario_preferencias WHERE usuario_id = ? LIMIT 1',
             [user.id]
         );
+        // Pone al día sus 3 subculturas preferidas con los likes que ya tenga
+        // (cuentas con likes anteriores a este cálculo). Nunca bloquea el login.
+        if (preferenciasRows.length > 0) {
+            try {
+                await actualizarPreferencias(pool, user.id);
+            } catch (error) {
+                console.error('Error actualizando preferencias al iniciar sesión:', error.message);
+            }
+        }
 
         res.json({
             success: true,

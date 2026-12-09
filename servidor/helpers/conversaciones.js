@@ -20,6 +20,17 @@ function debeAutoeliminarse({ vistas, denuncias }) {
     return (d / v) * 100 > PORCENTAJE_DENUNCIAS_AUTOELIMINAR;
 }
 
+// Texto del aviso que recibe la autora cuando su conversación se
+// auto-elimina (RQFN141). Recorta títulos largos para no rebasar los 255
+// caracteres de notificaciones.mensaje.
+function mensajeConversacionEliminada(titulo) {
+    const limpio = String(titulo || '').trim();
+    const corto = limpio.length > 60 ? `${limpio.slice(0, 60)}...` : limpio;
+    const sujeto = corto ? `Tu conversación «${corto}»` : 'Tu conversación';
+    return `${sujeto} fue eliminada: más del ${PORCENTAJE_DENUNCIAS_AUTOELIMINAR}% de quienes la vieron `
+        + 'la denunciaron por no cumplir los lineamientos de la comunidad.';
+}
+
 // Arma el objeto de conversación tal como lo consume el frontend. Espera una
 // fila con los alias: creador_nombre, creador_foto, cultura_nombre,
 // subcultura_nombre, comentarios (conteo; se expone como cantidadComentarios).
@@ -63,5 +74,6 @@ module.exports = {
     MINIMO_VISTAS_AUTOELIMINAR,
     PORCENTAJE_DENUNCIAS_AUTOELIMINAR,
     debeAutoeliminarse,
+    mensajeConversacionEliminada,
     armarConversacion
 };

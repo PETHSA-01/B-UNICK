@@ -71,7 +71,8 @@ function renderizarMensaje(notif) {
 // ---------------------------------------------------------------------
 // Acciones por tipo de notificación. Por contrato (§19.2) el enum es fijo:
 // nuevo_seguidor, nuevo_contenido_seguido, nuevo_like, like_comentario,
-// nuevo_comentario, semejanza_baja. Los seis tienen trigger en el backend:
+// nuevo_comentario, semejanza_baja y conversacion_eliminada (RQFN141, la
+// escribe la auto-eliminación por denuncias). Todos tienen trigger en el backend:
 // los cinco primeros los escribe la acción correspondiente y semejanza_baja
 // `POST /videos/:id/voto` cuando el video del dueño baja del 40% de
 // semejanza (RQFN71/RQFN72), sin actor y con el avatar de Becky.
@@ -102,6 +103,10 @@ function construirAcciones(notif, navigate, onClose) {
     if (ruta) {
       return [{ etiqueta: 'Ver conversación', onClick: ir(ruta) }]
     }
+  }
+
+  if (notif.tipo === 'conversacion_eliminada') {
+    return [{ etiqueta: 'Ir a Conversaciones', onClick: ir('/conversaciones') }]
   }
 
   if (notif.tipo === 'semejanza_baja') {
