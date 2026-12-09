@@ -112,9 +112,11 @@ async function obtenerPreferencias(pool, usuarioId) {
 // llenarse, se suma la siguiente subcultura en ese momento. Cuando se acaban
 // los videos de sus 3 preferidas, termina el bloque en curso y lo que sobra
 // sigue en el orden normal del feed.
-// Dentro de un bloque los videos salen en tandas: se elige una subcultura al
-// azar (distinta de la anterior si hay otra disponible) y se toman de 1 a 5
-// videos seguidos de ella, número también al azar. Una tanda nunca cruza el
+// Dentro de un bloque los videos salen en tandas por cultura: se elige al
+// azar una de las culturas de las subculturas activas (distinta de la
+// anterior si hay otra disponible) y se toman de 1 a 5 videos seguidos de
+// ella, número también al azar; cada video de la tanda sale de una de sus
+// subculturas activas, también al azar. Una tanda nunca cruza el
 // final de una página de 30: si el número que sale rebasa lo que falta para
 // completar la página, solo se toman los que faltan.
 // La semilla hace la mezcla estable mientras se pagina (la misma semilla da
@@ -194,17 +196,26 @@ function mezclarPorPreferencias(videos, preferencias, semilla, tamano = TAMANO_B
                 activas.push(pendientes.shift());
                 continue;
             }
-            const candidatas = conVideos.length > 1 ? conVideos.filter((c) => c !== anterior) : conVideos;
-            const s = candidatas[Math.floor(azar() * candidatas.length)];
+            const culturasDisponibles = [...new Set(conVideos.map((c) => culturaDe.get(c)))];
+            const candidatas = culturasDisponibles.length > 1
+                ? culturasDisponibles.filter((c) => c !== anterior)
+                : culturasDisponibles;
+            const cultura = candidatas[Math.floor(azar() * candidatas.length)];
+            const deLaCultura = conVideos.filter((c) => culturaDe.get(c) === cultura);
+            const disponibles = deLaCultura.reduce((n, c) => n + pozos.get(c).length, 0);
             const tanda = Math.min(
                 1 + Math.floor(azar() * TANDA_MAXIMA),
-                pozos.get(s).length,
+                disponibles,
                 tamano - enBloque,
                 TAMANO_PAGINA - (salida.length % TAMANO_PAGINA)
             );
-            for (let k = 0; k < tanda; k += 1) salida.push(pozos.get(s).shift());
+            for (let k = 0; k < tanda; k += 1) {
+                const conRestantes = deLaCultura.filter(quedan);
+                const sub = conRestantes[Math.floor(azar() * conRestantes.length)];
+                salida.push(pozos.get(sub).shift());
+            }
             enBloque += tanda;
-            anterior = s;
+            anterior = cultura;
         }
         if (enBloque < tamano) break;
     }
