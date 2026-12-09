@@ -6,29 +6,6 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
-### Agregado — Listado de enlaces al importar videos locales
-
-- `videos:importar` escribe `servidor/scripts/listado-importados.csv` con el
-  enlace de Cloudinary de cada video, su carpeta, proporción y resultado de la
-  moderación.
-- `--solo-subir`: sube y modera sin tocar la base y genera
-  `insertar-importados.sql` con los INSERT de los videos aprobados, que buscan
-  cultura, subestilo y dueño por nombre (sirve para la base de producción).
-- Los videos aprobados se recuerdan para no volver a moderarlos.
-- `--salida <carpeta>` elige dónde se escriben los archivos.
-
-### Cambiado — Reglas de moderación (falso positivo con videos de maquillaje)
-
-- `offensive` se rechaza a partir del 50% (antes 15%): se activaba con manos
-  abiertas y uñas largas, comunes en estos estilos.
-- `nudity.mildly_suggestive` ("levemente sugerente": hombros descubiertos,
-  vestido corto) ya no cuenta como desnudez. Las demás categorías de desnudez y
-  el resto de modelos siguen en 15%.
-- Los motivos nombran "contenido muy/levemente sugerente" en lugar de "nudity".
-- `videos:importar` recuerda los videos rechazados y no los vuelve a moderar
-  (`--reintentar-rechazados` para forzarlo).
-- Desviación del DER documentada en AGENTS.md §11.
-
 ### Cambiado — Gráficas de vistas y likes más claras
 
 - Las gráficas de V(t) y L(t) pasan a llamarse **Vistas acumuladas** y
