@@ -6,6 +6,17 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Cambiado — Preferencias que se actualizan con los likes (RQFN84)
+
+- Cada like o "quitar like" recalcula las 3 subculturas con más likes de la
+  usuaria y las guarda en `usuario_preferencias`, en orden. Lo elegido en el
+  formulario del primer ingreso es solo el valor inicial y completa los
+  lugares que falten. Al iniciar sesión también se ponen al día.
+- El inicio ordena por esa lista: primero la subcultura favorita nº 1, luego
+  la 2 y la 3, después el resto de sus culturas favoritas y al final lo demás.
+- Al cerrar el detalle de un video, el inicio se vuelve a mostrar desde arriba
+  con el feed recalculado.
+
 ### Agregado — Aviso de conversación eliminada (RQFN141)
 
 - Cuando una conversación se auto-elimina por denuncias (más del 45% de sus
