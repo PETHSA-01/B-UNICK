@@ -201,9 +201,14 @@
 }
 
 .conv-det-accion--activa {
-    background: color-mix(in srgb, var(--color-burbuja) 14%, transparent);
-    border-color: var(--color-burbuja);
-    color: var(--color-burbuja);
+    background: color-mix(in srgb, var(--color-acento2) 14%, transparent);
+    border-color: var(--color-acento2);
+    color: var(--color-acento2);
+}
+
+/* Like dado: estrella rellena en rosa, igual que en el detalle de video. */
+.conv-det-accion--activa svg {
+    fill: var(--color-acento2);
 }
 
 .conv-det-accion:disabled {
@@ -332,7 +337,11 @@
 }
 
 .conv-det-comentario-like--activa {
-    color: var(--color-burbuja);
+    color: var(--color-acento2);
+}
+
+.conv-det-comentario-like--activa svg {
+    fill: var(--color-acento2);
 }
 
 .conv-det-comentario-responder {

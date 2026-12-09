@@ -13,6 +13,7 @@ import { ConversacionNueva } from './ConversacionNueva'
 import { formatearNumero } from '../../utils/formateo'
 import { recortarTexto } from '../../utils/texto'
 import '../../estilos/ConversacionesEstilos/conversaciones.css'
+import { IconoEstrella } from '../elementos_pequeños/IconoEstrella'
 
 const LIMITE = 30
 
@@ -105,18 +106,6 @@ function IconoCalendario() {
       <line x1="16" y1="2" x2="16" y2="6" />
       <line x1="8" y1="2" x2="8" y2="6" />
       <line x1="3" y1="10" x2="21" y2="10" />
-    </svg>
-  )
-}
-
-// Estrella de like de la columna de votos (revisión 2026-12: "cambiar el svg
-// a el de la estrella", el mismo icono que usan el feed y el detalle de
-// video). Contorno por defecto y rellena cuando ya hay like: el relleno lo
-// decide el CSS con la clase.
-function IconoEstrella() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
   )
 }

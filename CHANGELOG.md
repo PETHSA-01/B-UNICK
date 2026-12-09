@@ -6,6 +6,18 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Cambiado — Misma estrella para todos los likes
+
+- Nuevo componente `IconoEstrella` (`elementos_pequeños/IconoEstrella.jsx`),
+  la estrella del detalle de video, usado en todos los likes: tarjetas del
+  inicio, detalle de video (escritorio, móvil y comentarios), tarjetas y
+  detalle de conversaciones (también en comentarios y respuestas) y la
+  estadística de likes del perfil.
+- Con like dado, las conversaciones pintan la estrella rellena en rosa
+  (`--color-acento2`), igual que los videos.
+- Incluye la pestaña Chats del perfil con la misma tarjeta de Conversaciones
+  (antes en el PR #4).
+
 ### Corregido — Orden de las preferencias por cultura
 
 - Las 3 subculturas preferidas se ordenan por los likes totales de su

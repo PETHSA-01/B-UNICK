@@ -21,6 +21,7 @@ import {
 } from './masonry'
 import { formatearNumero } from '../../utils/formateo'
 import '../../estilos/MaquillajesEstilos/maquillajes.css'
+import { IconoEstrella } from '../elementos_pequeños/IconoEstrella'
 
 const LIMITE = 30
 
@@ -411,16 +412,7 @@ export function VideoCard({ video, activo, aspect }) {
           <span className="maquillajes-card-nombre">{video.creador.username}</span>
         </Link>
         <span className="maquillajes-card-likes" title={`${formatearNumero(video.likes)} likes`}>
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z" />
-          </svg>
+          <IconoEstrella />
           {formatearNumero(video.likes)}
         </span>
       </div>

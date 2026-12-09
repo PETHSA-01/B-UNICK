@@ -361,11 +361,12 @@
 }
 
 .conv-card-flecha--activa {
-    color: var(--color-acento-fuerte);
+    color: var(--color-acento2);
 }
 
+/* Igual que el like del detalle de video: estrella rellena en rosa. */
 .conv-card-flecha--activa svg {
-    fill: currentColor;
+    fill: var(--color-acento2);
 }
 
 .conv-card-flecha:focus-visible {

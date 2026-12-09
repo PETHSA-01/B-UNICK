@@ -13,6 +13,7 @@ import { formatearNumero } from '../../utils/formateo'
 import '../../estilos/InicioDeSesionEstilos/iniciosesion.css'
 import '../../estilos/PerfilEstilos/perfil.css'
 import '../../estilos/MaquillajesEstilos/maquillajes.css'
+import { IconoEstrella } from '../elementos_pequeños/IconoEstrella'
 
 const TITULO_TOAST = 'Becky te ha mandado un mensaje'
 const LIMITE_TAB = 30
@@ -73,11 +74,6 @@ const IconoEngranaje = () => (
   </IconoBase>
 )
 
-const IconoEstrella = () => (
-  <IconoBase>
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-  </IconoBase>
-)
 
 const IconoPublicacion = () => (
   <IconoBase>
