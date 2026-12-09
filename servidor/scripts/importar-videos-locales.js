@@ -30,6 +30,9 @@
 //       Sube, modera e inserta.
 //   ... --usuario <id|nombre_usuario>
 //       Dueño de las publicaciones (por defecto el 11, meow).
+//   ... --reintentar-rechazados
+//       Vuelve a moderar los videos que ya rechazó Sightengine (por defecto se
+//       saltan, porque cada intento gasta operaciones del plan).
 //   node scripts/importar-videos-locales.js --limpiar [--ejecutar]
 //       Borra de la base las publicaciones creadas por este script (las que
 //       apuntan a la carpeta `bunick-importados` de Cloudinary). Los archivos
@@ -48,6 +51,21 @@ const USUARIO_POR_DEFECTO = 11;
 const PROPORCIONES = [['1:1', 1], ['4:5', 0.8], ['3:4', 0.75], ['2:3', 2 / 3], ['5:4', 1.25], ['9:16', 9 / 16]];
 const EXT_VIDEO = new Set(['.mp4', '.mov', '.webm', '.m4v']);
 const EXT_IMAGEN = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+// Videos que Sightengine ya rechazó: se recuerdan para no volver a gastar
+// operaciones del plan moderándolos en cada corrida.
+const ARCHIVO_RECHAZADOS = path.join(__dirname, '.importar-rechazados.json');
+
+function leerRechazados(archivo = ARCHIVO_RECHAZADOS) {
+    try {
+        return JSON.parse(fs.readFileSync(archivo, 'utf8'));
+    } catch (e) {
+        return {};
+    }
+}
+
+function guardarRechazados(datos, archivo = ARCHIVO_RECHAZADOS) {
+    fs.writeFileSync(archivo, `${JSON.stringify(datos, null, 2)}\n`);
+}
 
 // "Gótico romántico" / "Gotico_romantico" -> "goticoromantico"
 function normalizar(texto) {
@@ -207,8 +225,10 @@ async function insertarVideo(conexion, datos) {
 }
 
 // Proceso principal. `deps` permite probarlo sin red ni base real.
-async function importar({ base, carpetas, usuario: usuarioArg, ejecutar, log = console.log }, deps) {
+async function importar({ base, carpetas, usuario: usuarioArg, ejecutar, reintentarRechazados = false, log = console.log }, deps) {
     const { conexion, cloudinary, moderarContenido } = deps;
+    const archivoRechazados = deps.archivoRechazados || ARCHIVO_RECHAZADOS;
+    const rechazados = leerRechazados(archivoRechazados);
     const resumen = { publicados: 0, yaExistian: 0, rechazados: 0, errores: 0, omitidos: 0 };
 
     const usuario = await resolverUsuario(conexion, usuarioArg ?? USUARIO_POR_DEFECTO);
@@ -250,6 +270,12 @@ async function importar({ base, carpetas, usuario: usuarioArg, ejecutar, log = c
             resumen.yaExistian += 1;
             continue;
         }
+        const previo = rechazados[id];
+        if (previo && !reintentarRechazados) {
+            log(`✗ ${nombre}: ya lo rechazó Sightengine el ${previo.fecha.slice(0, 10)} (${previo.motivos.join(', ')}). Se omite; usa --reintentar-rechazados para moderarlo otra vez.`);
+            resumen.rechazados += 1;
+            continue;
+        }
         if (!ejecutar) {
             const repetido = subidas.has(id) ? ' (mismo archivo que otro de la lista: se sube una vez)' : '';
             subidas.set(id, {});
@@ -266,6 +292,10 @@ async function importar({ base, carpetas, usuario: usuarioArg, ejecutar, log = c
             }
             const s = subidas.get(id);
             if (!s.moderacion.aprobado) {
+                if (!rechazados[id]) {
+                    rechazados[id] = { archivo: nombre, motivos: s.moderacion.motivos, fecha: new Date().toISOString() };
+                    guardarRechazados(rechazados, archivoRechazados);
+                }
                 log(`✗ ${nombre}: no pasó la moderación (${s.moderacion.motivos.join(', ')}). No se publica.`);
                 resumen.rechazados += 1;
                 continue;
@@ -279,6 +309,10 @@ async function importar({ base, carpetas, usuario: usuarioArg, ejecutar, log = c
                 proporcion: s.proporcion,
                 caracteristicasId
             });
+            if (rechazados[id]) {
+                delete rechazados[id];
+                guardarRechazados(rechazados, archivoRechazados);
+            }
             log(`✓ ${nombre} → video ${videoId} en ${estilo.culturaNombre} › ${estilo.subculturaNombre} (${s.proporcion})`);
             resumen.publicados += 1;
         } catch (e) {
@@ -334,6 +368,7 @@ function leerArgumentos(argv) {
         if (a === '--ejecutar') args.ejecutar = true;
         else if (a === '--limpiar') args.limpiar = true;
         else if (a === '--todas') args.todas = true;
+        else if (a === '--reintentar-rechazados') args.reintentarRechazados = true;
         else if (a === '--base') args.base = argv[++i];
         else if (a === '--usuario') args.usuario = argv[++i];
         else args.carpetas.push(a);
