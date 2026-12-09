@@ -156,6 +156,13 @@ function esThrottling(mensaje) {
 
 const ESPERA_REINTENTO_MS = [1200, 2500];
 
+// El plan gratuito también tiene un tope diario (y mensual) de operaciones:
+// "Daily usage limit reached". Reintentar no sirve hasta el día siguiente, y
+// un fotograma que falla por esto no debe contar como "tolerable".
+function esLimiteDeUso(mensaje) {
+    return String(mensaje || '').toLowerCase().includes('usage limit');
+}
+
 function esperar(ms) {
     return new Promise((resolver) => setTimeout(resolver, ms));
 }
@@ -179,6 +186,7 @@ async function pedirJson(url) {
             const error = new Error(`Sightengine no pudo analizar el contenido (${detalle}).`);
             error.codigo = 'SIGHTENGINE_ERROR';
             error.throttled = esThrottling(detalle);
+            error.limiteDeUso = esLimiteDeUso(detalle);
             throw error;
         }
         return payload;
@@ -253,7 +261,9 @@ async function analizarVideo(urlVideo) {
             for (const motivo of await analizarImagen(url)) motivos.add(motivo);
             analizados += 1;
         } catch (error) {
-            if (error.codigo === 'SIGHTENGINE_MODELO_NO_DISPONIBLE') throw error;
+            // Configuración o tope del plan: afectaría igual a los demás
+            // fotogramas, y aprobar con menos fotogramas sería moderar a medias.
+            if (error.codigo === 'SIGHTENGINE_MODELO_NO_DISPONIBLE' || error.limiteDeUso) throw error;
             fallos.push(error.message);
         }
     }
@@ -315,6 +325,7 @@ module.exports = {
     UMBRALES_POR_CATEGORIA,
     RUTAS_NO_CONTABILIZADAS,
     umbralDeRuta,
+    esLimiteDeUso,
     MODELOS_POR_DEFECTO,
     FOTOGRAMAS_VIDEO,
     modelos,

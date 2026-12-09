@@ -125,3 +125,37 @@ test('modelos: respeta SIGHTENGINE_MODELOS (espacios y vacíos)', () => {
         else process.env.SIGHTENGINE_MODELOS = previo;
     }
 });
+
+test('esLimiteDeUso: reconoce el tope diario del plan', () => {
+    const { esLimiteDeUso } = require('../helpers/sightengine');
+    assert.equal(esLimiteDeUso('Daily usage limit reached. You are under a Free plan.'), true);
+    assert.equal(esLimiteDeUso('Request throttled'), false);
+    assert.equal(esLimiteDeUso(''), false);
+});
+
+test('moderarContenido: el tope de uso en un fotograma no aprueba el video a medias', async () => {
+    const { moderarContenido } = require('../helpers/sightengine');
+    const previo = { fetch: global.fetch, user: process.env.SIGHTENGINE_API_USER, secret: process.env.SIGHTENGINE_API_SECRET };
+    process.env.SIGHTENGINE_API_USER = 'u';
+    process.env.SIGHTENGINE_API_SECRET = 's';
+    let llamadas = 0;
+    global.fetch = async () => {
+        llamadas += 1;
+        const cuerpo = llamadas === 1
+            ? { status: 'success', weapon: 0.01 }
+            : { status: 'failure', error: { message: 'Daily usage limit reached. You are under a Free plan.' } };
+        return { status: llamadas === 1 ? 200 : 429, json: async () => cuerpo };
+    };
+    try {
+        await assert.rejects(
+            moderarContenido({ urlVideo: 'https://res.cloudinary.com/demo/video/upload/v1/carpeta/clip.mp4' }),
+            (e) => e.codigo === 'SIGHTENGINE_ERROR' && e.limiteDeUso === true
+        );
+        assert.equal(llamadas, 2, 'se detiene en el primer fotograma que choca con el tope');
+    } finally {
+        global.fetch = previo.fetch;
+        for (const [k, v] of [['SIGHTENGINE_API_USER', previo.user], ['SIGHTENGINE_API_SECRET', previo.secret]]) {
+            if (v === undefined) delete process.env[k]; else process.env[k] = v;
+        }
+    }
+});

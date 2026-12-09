@@ -6,6 +6,15 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Corregido — Tope de uso de Sightengine al importar
+
+- Si Sightengine responde "Daily usage limit reached", `videos:importar` se
+  detiene en vez de intentar cada video restante.
+- Un video ya no se aprueba si alguno de sus fotogramas falló por el tope de
+  uso: antes bastaba con un fotograma analizado.
+- El listado CSV y el SQL se escriben después de cada video, así que lo subido
+  queda registrado aunque la corrida se corte.
+
 ### Agregado — Listado de enlaces al importar videos locales
 
 - `videos:importar` escribe `servidor/scripts/listado-importados.csv` con el

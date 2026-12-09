@@ -304,6 +304,17 @@ async function importar({
     const aprobados = leerRechazados(archivoAprobados);
     const resumen = { publicados: 0, yaExistian: 0, rechazados: 0, errores: 0, omitidos: 0 };
     const filas = []; // renglones del listado
+    // El listado se reescribe tras cada video: si la corrida se corta (Ctrl+C,
+    // tope del plan), lo ya subido queda registrado.
+    const volcarListado = () => {
+        if (!ejecutar || filas.length === 0) return;
+        escribir(path.join(salida, NOMBRE_LISTADO), generarCsv(filas));
+        if (soloSubir) escribir(path.join(salida, NOMBRE_SQL), generarSql(filas, usuario.nombre_usuario));
+    };
+    const agregarFila = (f) => {
+        filas.push(f);
+        volcarListado();
+    };
 
     const usuario = await resolverUsuario(conexion, usuarioArg ?? USUARIO_POR_DEFECTO);
     if (!usuario) throw new Error(`No existe el usuario "${usuarioArg ?? USUARIO_POR_DEFECTO}".`);
@@ -357,7 +368,7 @@ async function importar({
             // Ya pasó la moderación cuando se insertó: entra al listado sin
             // volver a gastar operaciones de Sightengine.
             log(`= ${nombre}: ya está publicado (video ${existentes[0].id}) en ${estilo.culturaNombre} › ${estilo.subculturaNombre}.`);
-            filas.push({ ...fila, url: existentes[0].url_video, proporcion: existentes[0].proporcion, moderacion: 'aprobado', video_id: existentes[0].id });
+            agregarFila({ ...fila, url: existentes[0].url_video, proporcion: existentes[0].proporcion, moderacion: 'aprobado', video_id: existentes[0].id });
             resumen.yaExistian += 1;
             continue;
         }
@@ -399,7 +410,7 @@ async function importar({
                     guardarRechazados(rechazados, archivoRechazados);
                 }
                 log(`✗ ${nombre}: no pasó la moderación (${s.moderacion.motivos.join(', ')}). No se publica.`);
-                filas.push({ ...fila, moderacion: 'rechazado', motivos: s.moderacion.motivos.join('; ') });
+                agregarFila({ ...fila, moderacion: 'rechazado', motivos: s.moderacion.motivos.join('; ') });
                 resumen.rechazados += 1;
                 continue;
             }
@@ -409,7 +420,7 @@ async function importar({
             }
             if (soloSubir) {
                 log(`✓ ${nombre} → ${s.url} (${s.proporcion}), listo para ${estilo.culturaNombre} › ${estilo.subculturaNombre}`);
-                filas.push({ ...fila, moderacion: 'aprobado' });
+                agregarFila({ ...fila, moderacion: 'aprobado' });
                 resumen.publicados += 1;
                 continue;
             }
@@ -423,13 +434,17 @@ async function importar({
                 caracteristicasId
             });
             log(`✓ ${nombre} → video ${videoId} en ${estilo.culturaNombre} › ${estilo.subculturaNombre} (${s.proporcion})`);
-            filas.push({ ...fila, moderacion: 'aprobado', video_id: videoId });
+            agregarFila({ ...fila, moderacion: 'aprobado', video_id: videoId });
             resumen.publicados += 1;
         } catch (e) {
             const detalle = e.codigo ? `${e.codigo}: ${e.message}` : (e.message || String(e));
             log(`✗ ${nombre}: ${detalle}`);
             resumen.errores += 1;
             if (e.codigo === 'SIGHTENGINE_NO_CONFIGURADO') break;
+            if (e.limiteDeUso) {
+                log('\nSightengine llegó al tope de uso del plan gratuito. Se detiene aquí: vuelve a correr el mismo comando cuando se renueve (lo ya aprobado no se vuelve a moderar).');
+                break;
+            }
         }
     }
 
@@ -438,12 +453,11 @@ async function importar({
         `${resumen.rechazados} rechazados por moderación, ${resumen.omitidos} omitidos, ${resumen.errores} con error.`);
 
     if (ejecutar && filas.length) {
+        volcarListado();
         const rutaCsv = path.join(salida, NOMBRE_LISTADO);
-        escribir(rutaCsv, generarCsv(filas));
         log(`Listado de enlaces: ${rutaCsv}`);
         if (soloSubir) {
             const rutaSql = path.join(salida, NOMBRE_SQL);
-            escribir(rutaSql, generarSql(filas, usuario.nombre_usuario));
             log(`INSERT para la base: ${rutaSql} (${filas.filter((f) => f.moderacion === 'aprobado').length} videos aprobados)`);
         }
     }
