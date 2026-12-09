@@ -27,12 +27,22 @@ const LIMITE = 30
 // "Mis características" recuerda si la usuaria lo desactivó (RQFN88, persistencia).
 const CLAVE_MIS_CARACTERISTICAS = 'b-unick:mis-caracteristicas'
 
-// Orden del feed para el "siguiente video" del detalle (Feature B).
+// Estado del feed para recorrerlo desde el detalle (Feature B): el orden de
+// los videos ya cargados y, para que el detalle pueda pedir las siguientes
+// páginas igual que el scroll infinito, los parámetros de la consulta, la
+// última página y si quedan más.
 const CLAVE_FEED_ORDEN = 'b-unick:feed-orden'
 
-function guardarOrdenFeed(videos) {
+function guardarOrdenFeed(videos, params, pagina, hayMas) {
   try {
-    sessionStorage.setItem(CLAVE_FEED_ORDEN, JSON.stringify(videos.map((v) => v.id)))
+    const consulta = { ...(params || {}) }
+    delete consulta.pagina
+    sessionStorage.setItem(CLAVE_FEED_ORDEN, JSON.stringify({
+      ids: videos.map((v) => v.id),
+      params: consulta,
+      pagina,
+      hayMas: Boolean(hayMas)
+    }))
   } catch {
     // Sin persistencia: el "siguiente" solo funciona dentro de esta sesión de vista.
   }
@@ -448,6 +458,13 @@ export const Maquillajes = () => {
 
   const [categoria, setCategoria] = useState('Todos')
   const [orden, setOrden] = useState('semejanza')
+  // Semilla de la mezcla por preferencias: una por visita al inicio, así el
+  // orden revuelto no cambia mientras se hace scroll, pero sí al volver.
+  const [semilla] = useState(() => String(Math.floor(Math.random() * 1e9)))
+  // Al volver del detalle de un video el feed llega revuelto de nuevo: la
+  // primera carga de cada visita deja la página arriba para no mostrar a
+  // media altura videos distintos a los que se estaban viendo.
+  const primeraCargaRef = useRef(true)
   const [filtros, setFiltros] = useState({})
   const [misCaracteristicas, setMisCaracteristicas] = useState(() => misRecuerdoAutenticado(isAuthenticated))
   const [q, setQ] = useState('')
@@ -538,7 +555,7 @@ export const Maquillajes = () => {
   // Carga inicial / reset del feed cuando cambia cualquier filtro
   // -------------------------------------------------------------------
   useEffect(() => {
-    const params = { pagina: 1, limite: LIMITE, orden }
+    const params = { pagina: 1, limite: LIMITE, orden, semilla }
     if (categoria !== 'Todos') params.categoria = categoria
     if (culturaId) params.cultura = culturaId
     if (subculturaId) params.subcultura = subculturaId
@@ -579,7 +596,11 @@ export const Maquillajes = () => {
         setSinCoincidencia(Boolean(res.data.sinCoincidencia))
         setError(false)
         paginaRef.current = 1
-        guardarOrdenFeed(res.data.videos || [])
+        guardarOrdenFeed(res.data.videos || [], params, 1, res.data.hasMore)
+        if (primeraCargaRef.current) {
+          primeraCargaRef.current = false
+          requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }))
+        }
       })
       .catch((err) => {
         console.error('[Maquillajes] GET /videos falló', err?.response?.status, err?.response?.data || err?.message)
@@ -591,7 +612,7 @@ export const Maquillajes = () => {
           setCargando(false)
         }
       })
-  }, [categoria, orden, filtros, misCaracteristicas, q, culturaId, subculturaId, intento])
+  }, [categoria, orden, filtros, misCaracteristicas, q, culturaId, subculturaId, intento, semilla])
 
   // -------------------------------------------------------------------
   // Scroll infinito (+30 cuando se acerca a la penúltima fila, RQFN82)
@@ -602,7 +623,7 @@ export const Maquillajes = () => {
     cargandoRef.current = true
     setCargando(true)
     const siguiente = paginaRef.current + 1
-    const params = { pagina: siguiente, limite: LIMITE, orden }
+    const params = { pagina: siguiente, limite: LIMITE, orden, semilla }
     if (categoria !== 'Todos') params.categoria = categoria
     if (culturaId) params.cultura = culturaId
     if (subculturaId) params.subcultura = subculturaId
@@ -628,7 +649,7 @@ export const Maquillajes = () => {
           const ids = new Set(prev.map((v) => v.id))
           const nuevos = (res.data.videos || []).filter((v) => !ids.has(v.id))
           const lista = [...prev, ...nuevos]
-          guardarOrdenFeed(lista)
+          guardarOrdenFeed(lista, params, siguiente, res.data.hasMore)
           return lista
         })
         setTotal(res.data.total)
@@ -645,7 +666,7 @@ export const Maquillajes = () => {
           setCargando(false)
         }
       })
-  }, [categoria, orden, filtros, misCaracteristicas, q, culturaId, subculturaId, haMas])
+  }, [categoria, orden, filtros, misCaracteristicas, q, culturaId, subculturaId, haMas, semilla])
 
   useEffect(() => {
     const el = sentinelRef.current

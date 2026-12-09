@@ -81,24 +81,32 @@ const useEsMovil = () => {
 // el detalle lo pide a la API con los mismos parámetros por defecto.
 const CLAVE_FEED_ORDEN = 'b-unick:feed-orden'
 
+// { ids, params, pagina, hayMas }: con params y pagina el detalle pide las
+// siguientes páginas igual que el scroll infinito del inicio.
 const leerOrdenFeed = () => {
   try {
     const crudo = sessionStorage.getItem(CLAVE_FEED_ORDEN)
     if (!crudo) return null
-    const ids = JSON.parse(crudo)
-    return Array.isArray(ids) && ids.length > 0 ? ids.map(Number) : null
+    const dato = JSON.parse(crudo)
+    // Formato anterior: solo la lista de ids (sin poder pedir más páginas).
+    const estado = Array.isArray(dato) ? { ids: dato, params: null, pagina: 1, hayMas: false } : dato
+    if (!Array.isArray(estado?.ids) || estado.ids.length === 0) return null
+    return { ...estado, ids: estado.ids.map(Number) }
   } catch {
     return null
   }
 }
 
-const guardarOrdenFeed = (ids) => {
+const guardarOrdenFeed = (estado) => {
   try {
-    sessionStorage.setItem(CLAVE_FEED_ORDEN, JSON.stringify(ids))
+    sessionStorage.setItem(CLAVE_FEED_ORDEN, JSON.stringify(estado))
   } catch {
     // Sin persistencia: el "siguiente" solo funciona en esta vista.
   }
 }
+
+// Cuántos videos antes del final de lo cargado se piden los 30 siguientes.
+const MARGEN_CARGA_FEED = 3
 
 // Hoja inferior (bottom sheet) del layout móvil. Se cierra deslizando hacia
 // abajo desde la manija o la cabecera (además del backdrop y de ESC).
@@ -497,32 +505,42 @@ export const VideoDetalle = () => {
   // la API con los mismos parámetros por defecto del feed. Con ese orden se
   // puede avanzar al video siguiente y volver al anterior.
   // -------------------------------------------------------------------
-  const [ordenFeed, setOrdenFeed] = useState(() => leerOrdenFeed())
+  const [feed, setFeed] = useState(() => leerOrdenFeed())
+  const ordenFeed = feed?.ids || null
   const navegandoRef = useRef(false)
+  const cargandoFeedRef = useRef(false)
 
   // Cerrar el detalle (✕, swipe o borrar el video) devuelve al usuario a la
   // página desde la que abrió el video; las entradas directas van al inicio.
   const volverAlOrigen = useCallback(() => {
+    // El inicio se vuelve a cargar con otra mezcla: siempre arriba.
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
     if (entradaDirecta) navigate('/', { replace: true })
     else navigate(-1)
   }, [entradaDirecta, navigate])
 
   useEffect(() => {
-    if (ordenFeed) return
+    if (feed) return
     let activo = true
+    const params = { limite: 30, orden: 'semejanza', semilla: String(Math.floor(Math.random() * 1e9)) }
     api
-      .get('/videos', { params: { pagina: 1, limite: 30, orden: 'semejanza' } })
+      .get('/videos', { params: { ...params, pagina: 1 } })
       .then((res) => {
         if (!activo || res.status !== 200 || !res.data?.success) return
-        const ids = (res.data.videos || []).map((v) => v.id)
-        if (ids.length > 0) guardarOrdenFeed(ids)
-        setOrdenFeed(ids)
+        const estado = {
+          ids: (res.data.videos || []).map((v) => Number(v.id)),
+          params,
+          pagina: 1,
+          hayMas: Boolean(res.data.hasMore)
+        }
+        if (estado.ids.length > 0) guardarOrdenFeed(estado)
+        setFeed(estado)
       })
       .catch((err) => {
         console.warn('[VideoDetalle] no se pudo cargar el orden del feed', err?.message)
       })
     return () => { activo = false }
-  }, [ordenFeed])
+  }, [feed])
 
   // Desplazamiento dentro del feed: +1 avanza, -1 vuelve al anterior.
   const irA = useCallback((delta) => {
@@ -546,6 +564,35 @@ export const VideoDetalle = () => {
     if (!ordenFeed || !video) return -1
     return ordenFeed.indexOf(Number(video.id))
   }, [ordenFeed, video])
+
+  // Recorrido deslizable: igual que el scroll infinito del inicio, cuando
+  // quedan pocos videos por delante se piden los 30 siguientes con los mismos
+  // parámetros (filtros, orden y semilla de la mezcla) y se agregan al final.
+  useEffect(() => {
+    if (!feed?.params || !feed.hayMas || cargandoFeedRef.current) return
+    if (posicionEnFeed === -1 || posicionEnFeed < feed.ids.length - MARGEN_CARGA_FEED) return
+    cargandoFeedRef.current = true
+    const siguiente = (feed.pagina || 1) + 1
+    api
+      .get('/videos', { params: { ...feed.params, pagina: siguiente } })
+      .then((res) => {
+        if (res.status !== 200 || !res.data?.success) return
+        setFeed((prev) => {
+          if (!prev) return prev
+          const vistos = new Set(prev.ids)
+          const nuevos = (res.data.videos || []).map((v) => Number(v.id)).filter((idNuevo) => !vistos.has(idNuevo))
+          const estado = { ...prev, ids: [...prev.ids, ...nuevos], pagina: siguiente, hayMas: Boolean(res.data.hasMore) }
+          guardarOrdenFeed(estado)
+          return estado
+        })
+      })
+      .catch((err) => {
+        console.warn('[VideoDetalle] no se pudieron cargar más videos del feed', err?.message)
+      })
+      .finally(() => {
+        cargandoFeedRef.current = false
+      })
+  }, [feed, posicionEnFeed])
 
   const hayAnterior = posicionEnFeed > 0
   const haySiguiente = posicionEnFeed !== -1 && posicionEnFeed < ordenFeed.length - 1

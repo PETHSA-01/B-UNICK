@@ -100,7 +100,125 @@ async function obtenerPreferencias(pool, usuarioId) {
     return { subculturas: lista.map((p) => p.subcultura_id), culturas };
 }
 
+// -------------------------------------------------------------------
+// Mezcla del inicio. En lugar de mostrar todos los videos de la subcultura
+// favorita nº 1 y después todos los de la nº 2, el feed se arma en bloques
+// de 60:
+//   · bloque 1: videos revueltos de sus 3 subculturas preferidas;
+//   · bloque 2: entra 1 subcultura más; bloque 3: entran 2 más; bloque 4: 3…
+// Las subculturas que se van sumando son primero las de sus culturas
+// favoritas (en orden de preferencia) y luego las demás, de la que tiene más
+// videos a la que tiene menos. Si un bloque se queda sin videos antes de
+// llenarse, se suma la siguiente subcultura en ese momento. Cuando se acaban
+// los videos de sus 3 preferidas, termina el bloque en curso y lo que sobra
+// sigue en el orden normal del feed.
+// Dentro de un bloque los videos salen en tandas: se elige una subcultura al
+// azar (distinta de la anterior si hay otra disponible) y se toman de 1 a 5
+// videos seguidos de ella, número también al azar. Una tanda nunca cruza el
+// final de una página de 30: si el número que sale rebasa lo que falta para
+// completar la página, solo se toman los que faltan.
+// La semilla hace la mezcla estable mientras se pagina (la misma semilla da
+// el mismo orden) y distinta en cada visita al inicio.
+// -------------------------------------------------------------------
+const TAMANO_BLOQUE = 60;
+const TAMANO_PAGINA = 30;
+const TANDA_MAXIMA = 5;
+
+// Generador pseudoaleatorio con semilla (mulberry32 sobre un hash del texto).
+function generador(semilla) {
+    let h = 1779033703;
+    for (const c of String(semilla)) {
+        h = Math.imul(h ^ c.charCodeAt(0), 3432918353);
+        h = (h << 13) | (h >>> 19);
+    }
+    let a = h >>> 0;
+    return () => {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function revolver(lista, azar) {
+    const copia = lista.slice();
+    for (let i = copia.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(azar() * (i + 1));
+        [copia[i], copia[j]] = [copia[j], copia[i]];
+    }
+    return copia;
+}
+
+// `videos` llega en el orden normal del feed; cada elemento necesita
+// subcultura_id y cultura_id. Devuelve los mismos elementos reordenados.
+function mezclarPorPreferencias(videos, preferencias, semilla, tamano = TAMANO_BLOQUE) {
+    const favoritas = (preferencias?.subculturas || []).map(Number);
+    const culturas = (preferencias?.culturas || []).map(Number);
+    if (favoritas.length === 0 || videos.length === 0) return videos.slice();
+
+    const azar = generador(semilla);
+    const grupos = new Map();
+    const culturaDe = new Map();
+    for (const v of videos) {
+        const s = Number(v.subcultura_id);
+        if (!grupos.has(s)) grupos.set(s, []);
+        grupos.get(s).push(v);
+        culturaDe.set(s, Number(v.cultura_id));
+    }
+    const pozos = new Map([...grupos].map(([s, lista]) => [s, revolver(lista, azar)]));
+    const quedan = (s) => (pozos.get(s) || []).length > 0;
+
+    const activas = favoritas.filter((s) => pozos.has(s));
+    if (activas.length === 0) return videos.slice();
+
+    const rango = (s) => {
+        const i = culturas.indexOf(culturaDe.get(s));
+        return i === -1 ? 99 : i;
+    };
+    const empate = new Map([...pozos.keys()].map((s) => [s, azar()]));
+    const pendientes = [...pozos.keys()]
+        .filter((s) => !favoritas.includes(s))
+        .sort((a, b) => rango(a) - rango(b)
+            || grupos.get(b).length - grupos.get(a).length
+            || empate.get(a) - empate.get(b));
+
+    const salida = [];
+    let anterior = null;
+    for (let bloque = 0; favoritas.some(quedan); bloque += 1) {
+        for (let k = 0; k < bloque && pendientes.length > 0; k += 1) activas.push(pendientes.shift());
+        let enBloque = 0;
+        while (enBloque < tamano) {
+            const conVideos = activas.filter(quedan);
+            if (conVideos.length === 0) {
+                if (pendientes.length === 0) break;
+                activas.push(pendientes.shift());
+                continue;
+            }
+            const candidatas = conVideos.length > 1 ? conVideos.filter((c) => c !== anterior) : conVideos;
+            const s = candidatas[Math.floor(azar() * candidatas.length)];
+            const tanda = Math.min(
+                1 + Math.floor(azar() * TANDA_MAXIMA),
+                pozos.get(s).length,
+                tamano - enBloque,
+                TAMANO_PAGINA - (salida.length % TAMANO_PAGINA)
+            );
+            for (let k = 0; k < tanda; k += 1) salida.push(pozos.get(s).shift());
+            enBloque += tanda;
+            anterior = s;
+        }
+        if (enBloque < tamano) break;
+    }
+
+    const usados = new Set(salida);
+    for (const v of videos) if (!usados.has(v)) salida.push(v);
+    return salida;
+}
+
 module.exports = {
+    TAMANO_BLOQUE,
+    TAMANO_PAGINA,
+    TANDA_MAXIMA,
+    mezclarPorPreferencias,
     MAX_PREFERENCIAS,
     combinarPreferencias,
     actualizarPreferencias,
