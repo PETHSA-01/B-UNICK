@@ -6,6 +6,13 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Agregado — Aviso de conversación eliminada (RQFN141)
+
+- Cuando una conversación se auto-elimina por denuncias (más del 45% de sus
+  vistas, a partir de 20 vistas), su autora recibe la notificación
+  `conversacion_eliminada` con el título y el motivo, y un botón para ir al
+  foro.
+
 ### Cambiado — Gráficas de vistas y likes más claras
 
 - Las gráficas de V(t) y L(t) pasan a llamarse **Vistas acumuladas** y

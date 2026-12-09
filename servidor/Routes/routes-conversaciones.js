@@ -1,6 +1,6 @@
 const express = require('express');
 const { verificarToken } = require('../helpers/jwt');
-const { armarConversacion, debeAutoeliminarse } = require('../helpers/conversaciones');
+const { armarConversacion, debeAutoeliminarse, mensajeConversacionEliminada } = require('../helpers/conversaciones');
 const { resolverFotoPerfil } = require('../helpers/imagenes');
 const { moderarContenido } = require('../helpers/sightengine');
 const verificarAcceso = require('../middleware/verificarToken');
@@ -930,7 +930,7 @@ router.post('/conversaciones/:id/denuncias', verificarAcceso, async (req, res) =
         }
 
         const [convRows] = await pool.execute(
-            'SELECT usuario_id, cantidad_vistas, cantidad_denuncias FROM conversaciones WHERE id = ? LIMIT 1',
+            'SELECT usuario_id, titulo, cantidad_vistas, cantidad_denuncias FROM conversaciones WHERE id = ? LIMIT 1',
             [id]
         );
         if (convRows.length === 0) {
@@ -1013,6 +1013,13 @@ router.post('/conversaciones/:id/denuncias', verificarAcceso, async (req, res) =
             await conexion.execute('DELETE FROM imagenes_conversacion WHERE conversacion_id = ?', [id]);
             await conexion.execute('DELETE FROM notificaciones WHERE conversacion_id = ?', [id]);
             await conexion.execute('DELETE FROM conversaciones WHERE id = ?', [id]);
+            // Aviso a la autora (RQFN141). Sin conversacion_id: la fila ya no
+            // existe y la FK en cascada borraría el aviso junto con ella.
+            await conexion.execute(
+                `INSERT INTO notificaciones (usuario_id, tipo, mensaje, conversacion_id, usuario_actor_id)
+                 VALUES (?, 'conversacion_eliminada', ?, NULL, NULL)`,
+                [conv.usuario_id, mensajeConversacionEliminada(conv.titulo)]
+            );
             eliminada = true;
         }
 
