@@ -51,6 +51,10 @@ const ETIQUETAS = {
     'nudity.erotica': 'contenido erótico',
     'nudity.sextoy': 'juguetes sexuales',
     'nudity.suggestive': 'contenido sexualmente sugerente',
+    // nudity-2.1 también reporta estos dos niveles; sin nombre, el motivo
+    // salía como "nudity" a secas y no se sabía qué se había detectado.
+    'nudity.very_suggestive': 'contenido muy sugerente',
+    'nudity.mildly_suggestive': 'contenido levemente sugerente',
     weapon: 'armas',
     offensive: 'contenido ofensivo',
     gore: 'contenido gore o explícito',
