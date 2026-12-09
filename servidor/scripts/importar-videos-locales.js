@@ -39,6 +39,11 @@
 //       crear los registros en otra base (p. ej. la de producción). El SQL
 //       busca cultura, subestilo y dueño por nombre, así que no depende de los
 //       ids de la base local, y no duplica si se ejecuta dos veces.
+//   ... --solo-cloudinary --ejecutar
+//       Solo sube los archivos a Cloudinary y deja el listado de enlaces. No
+//       modera ni escribe en la base, así que no gasta operaciones de
+//       Sightengine; esos videos se moderan después, al correr --solo-subir o
+//       el modo normal (Cloudinary reconoce el archivo y no lo vuelve a subir).
 //   ... --salida <carpeta>
 //       Dónde se escriben listado-importados.csv e insertar-importados.sql
 //       (por defecto, esta misma carpeta scripts/).
@@ -294,7 +299,7 @@ async function insertarVideo(conexion, datos) {
 // Proceso principal. `deps` permite probarlo sin red ni base real.
 async function importar({
     base, carpetas, usuario: usuarioArg, ejecutar, reintentarRechazados = false,
-    soloSubir = false, salida = __dirname, log = console.log
+    soloSubir = false, soloCloudinary = false, salida = __dirname, log = console.log
 }, deps) {
     const { conexion, cloudinary, moderarContenido } = deps;
     const archivoRechazados = deps.archivoRechazados || ARCHIVO_RECHAZADOS;
@@ -309,7 +314,7 @@ async function importar({
     const volcarListado = () => {
         if (!ejecutar || filas.length === 0) return;
         escribir(path.join(salida, NOMBRE_LISTADO), generarCsv(filas));
-        if (soloSubir) escribir(path.join(salida, NOMBRE_SQL), generarSql(filas, usuario.nombre_usuario));
+        if (soloSubir && !soloCloudinary) escribir(path.join(salida, NOMBRE_SQL), generarSql(filas, usuario.nombre_usuario));
     };
     const agregarFila = (f) => {
         filas.push(f);
@@ -322,7 +327,8 @@ async function importar({
     const catalogo = await cargarCatalogo(conexion);
     const modo = !ejecutar
         ? 'simulación (agrega --ejecutar para publicar)'
-        : soloSubir ? 'SOLO SUBIR (sin escribir en la base)' : 'EJECUTAR';
+        : soloCloudinary ? 'SOLO CLOUDINARY (sin moderar ni escribir en la base)'
+            : soloSubir ? 'SOLO SUBIR (sin escribir en la base)' : 'EJECUTAR';
     log(`Dueño: ${usuario.nombre_usuario} (id ${usuario.id}) · modo: ${modo}`);
 
     const archivos = listarArchivos(base, carpetas);
@@ -370,6 +376,31 @@ async function importar({
             log(`= ${nombre}: ya está publicado (video ${existentes[0].id}) en ${estilo.culturaNombre} › ${estilo.subculturaNombre}.`);
             agregarFila({ ...fila, url: existentes[0].url_video, proporcion: existentes[0].proporcion, moderacion: 'aprobado', video_id: existentes[0].id });
             resumen.yaExistian += 1;
+            continue;
+        }
+        if (soloCloudinary) {
+            // Solo sube: sin moderar ni tocar la base. No gasta operaciones de
+            // Sightengine; la moderación ocurre después, al crear el registro.
+            if (!ejecutar) {
+                const repetido = subidas.has(id) ? ' (mismo archivo que otro de la lista: se sube una vez)' : '';
+                subidas.set(id, {});
+                log(`→ ${nombre} se subiría a Cloudinary${repetido}`);
+                resumen.publicados += 1;
+                continue;
+            }
+            try {
+                if (!subidas.has(id)) {
+                    const subida = await subirVideo(cloudinary, a.ruta, publicId);
+                    subidas.set(id, { ...subida, proporcion: proporcionMasCercana(subida.ancho, subida.alto) });
+                }
+                const s = subidas.get(id);
+                log(`✓ ${nombre} → ${s.url} (${s.proporcion})`);
+                agregarFila({ ...fila, url: s.url, proporcion: s.proporcion, moderacion: 'sin moderar' });
+                resumen.publicados += 1;
+            } catch (e) {
+                log(`✗ ${nombre}: ${e.message || e}`);
+                resumen.errores += 1;
+            }
             continue;
         }
         const previo = rechazados[id];
@@ -448,7 +479,8 @@ async function importar({
         }
     }
 
-    const etiqueta = !ejecutar ? 'por publicar' : soloSubir ? 'subidos y aprobados' : 'publicados';
+    const etiqueta = !ejecutar ? (soloCloudinary ? 'por subir' : 'por publicar')
+        : soloCloudinary ? 'subidos a Cloudinary' : soloSubir ? 'subidos y aprobados' : 'publicados';
     log(`\nResumen: ${resumen.publicados} ${etiqueta}, ${resumen.yaExistian} ya existían, ` +
         `${resumen.rechazados} rechazados por moderación, ${resumen.omitidos} omitidos, ${resumen.errores} con error.`);
 
@@ -456,7 +488,7 @@ async function importar({
         volcarListado();
         const rutaCsv = path.join(salida, NOMBRE_LISTADO);
         log(`Listado de enlaces: ${rutaCsv}`);
-        if (soloSubir) {
+        if (soloSubir && !soloCloudinary) {
             const rutaSql = path.join(salida, NOMBRE_SQL);
             log(`INSERT para la base: ${rutaSql} (${filas.filter((f) => f.moderacion === 'aprobado').length} videos aprobados)`);
         }
@@ -507,6 +539,7 @@ function leerArgumentos(argv) {
         else if (a === '--todas') args.todas = true;
         else if (a === '--reintentar-rechazados') args.reintentarRechazados = true;
         else if (a === '--solo-subir') args.soloSubir = true;
+        else if (a === '--solo-cloudinary') args.soloCloudinary = true;
         else if (a === '--salida') args.salida = path.resolve(argv[++i]);
         else if (a === '--base') args.base = argv[++i];
         else if (a === '--usuario') args.usuario = argv[++i];
@@ -530,7 +563,7 @@ async function main() {
         }
         if (args.base && args.todas) args.carpetas = todasLasCarpetas(args.base);
         if (!args.base || args.carpetas.length === 0) {
-            console.error('Uso: node scripts/importar-videos-locales.js --base <ruta> (<Cultura/Subestilo> [...] | --todas) [--ejecutar] [--solo-subir] [--salida <carpeta>] [--usuario <id>]');
+            console.error('Uso: node scripts/importar-videos-locales.js --base <ruta> (<Cultura/Subestilo> [...] | --todas) [--ejecutar] [--solo-subir | --solo-cloudinary] [--salida <carpeta>] [--usuario <id>]');
             process.exitCode = 1;
             return;
         }

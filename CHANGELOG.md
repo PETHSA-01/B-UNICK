@@ -14,6 +14,9 @@ versionado es [SemVer](https://semver.org/lang/es/).
   uso: antes bastaba con un fotograma analizado.
 - El listado CSV y el SQL se escriben después de cada video, así que lo subido
   queda registrado aunque la corrida se corte.
+- Nuevo `--solo-cloudinary`: solo sube los videos a Cloudinary y deja el
+  listado de enlaces, sin moderar ni escribir en la base (no gasta operaciones
+  de Sightengine). La moderación ocurre después, al crear los registros.
 
 ### Agregado — Listado de enlaces al importar videos locales
 
